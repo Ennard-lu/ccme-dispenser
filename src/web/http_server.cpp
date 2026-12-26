@@ -63,6 +63,7 @@ struct HttpServer::Impl {
     bool running{false};
     StatusCallback status_cb;
     StartCallback start_cb;
+    CleanCallback clean_cb;
     StopCallback stop_cb;
     ResetCallback reset_cb;
     std::unique_ptr<httplib::Server> svr;
@@ -89,6 +90,10 @@ void HttpServer::SetStatusCallback(StatusCallback cb) {
 
 void HttpServer::SetStartCallback(StartCallback cb) {
     impl_->start_cb = std::move(cb);
+}
+
+void HttpServer::SetCleanCallback(CleanCallback cb) {
+    impl_->clean_cb = std::move(cb);
 }
 
 void HttpServer::SetStopCallback(StopCallback cb) {
@@ -180,6 +185,55 @@ std::expected<bool, WebError> HttpServer::Start() {
         }
 
         std::cerr << "[WEB] Start ok\n";
+        res.status = 200;
+        res.set_content(R"({"success":true})", "application/json");
+    });
+
+    impl_->svr->Post("/api/clean", [this](const httplib::Request& req,
+                                           httplib::Response& res) {
+        CleanParams params;
+        try {
+            auto body = nlohmann::json::parse(req.body);
+            params.water_volume_ml = body.value("water_volume_ml", 0.0);
+            params.stir_speed_rpm = body.value("stir_speed_rpm", 200);
+        } catch (const std::exception& e) {
+            SetJsonError(res, ApiError{
+                "invalid_request",
+                std::string{"请求参数解析失败: "} + e.what(),
+                "检查 JSON 字段和类型",
+            });
+            return;
+        }
+
+        if (params.water_volume_ml <= 0.0 || params.stir_speed_rpm < 0) {
+            SetJsonError(res, ApiError{
+                "invalid_request",
+                "清洗参数无效",
+                "清洗水量必须大于 0，搅拌转速不能为负数",
+            });
+            return;
+        }
+
+        std::cerr << "[WEB] POST /api/clean water="
+                  << params.water_volume_ml
+                  << "ml stir=" << params.stir_speed_rpm << "RPM\n";
+
+        if (!impl_->clean_cb) {
+            SetJsonError(res, ApiError{
+                "service_unavailable",
+                "清洗回调未注册",
+                "检查 ccme-web 配置",
+            });
+            return;
+        }
+
+        auto result = impl_->clean_cb(params);
+        if (!result) {
+            SetJsonError(res, result.error());
+            return;
+        }
+
+        std::cerr << "[WEB] Clean ok\n";
         res.status = 200;
         res.set_content(R"({"success":true})", "application/json");
     });

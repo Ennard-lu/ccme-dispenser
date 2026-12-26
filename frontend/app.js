@@ -9,6 +9,7 @@ const dispenseVolumeInput = document.getElementById('dispense-volume-input');
 const deadVolumeEnabled = document.getElementById('dead-volume-enabled');
 const deadVolumeInput = document.getElementById('dead-volume-input');
 const btnStart = document.getElementById('btn-start');
+const btnClean = document.getElementById('btn-clean');
 const btnStop = document.getElementById('btn-stop');
 const currentVialEl = document.getElementById('current-vial');
 const totalVialsEl = document.getElementById('total-vials');
@@ -44,6 +45,7 @@ const ERROR_TITLES = {
     not_running: '流程未运行',
     not_in_error: '当前不可重置',
     start_failed: '启动失败',
+    clean_failed: '清洗失败',
     stop_failed: '停止失败',
     reset_failed: '重置失败',
     invalid_request: '请求参数错误',
@@ -58,6 +60,9 @@ const STATE_MAP = {
     checking_dissolution: '检测溶解',
     dispensing: '转移中',
     moving_to_vial: '移动平台',
+    cleaning_injecting_water: '清洗注水',
+    cleaning_stirring: '清洗搅拌',
+    cleaning_dispensing: '清洗排液',
     complete: '已完成',
     error: '错误',
     unknown: '未知',
@@ -103,21 +108,25 @@ function setStatus(state) {
         statusEl.classList.add('status-idle');
         statusTextEl.textContent = '空闲';
         btnStart.disabled = false;
+        btnClean.disabled = false;
         btnStop.disabled = true;
     } else if (state === 'complete') {
         statusEl.classList.add('status-complete');
         statusTextEl.textContent = '已完成';
         btnStart.disabled = false;
+        btnClean.disabled = false;
         btnStop.disabled = true;
     } else if (state === 'error') {
         statusEl.classList.add('status-error');
         statusTextEl.textContent = '错误';
         btnStart.disabled = false;
+        btnClean.disabled = false;
         btnStop.disabled = true;
     } else {
         statusEl.classList.add('status-running');
         statusTextEl.textContent = STATE_MAP[state] || state;
         btnStart.disabled = true;
+        btnClean.disabled = true;
         btnStop.disabled = false;
     }
 }
@@ -375,6 +384,51 @@ async function startWorkflow() {
     }
 }
 
+async function startCleaning() {
+    const waterVolume = parseFloat(volumeInput.value);
+    if (isNaN(waterVolume) || waterVolume <= 0) {
+        alert('请输入有效的清洗水量（注水量）');
+        return;
+    }
+
+    const stirSpeed = parseInt(stirSpeedInput.value, 10);
+    if (isNaN(stirSpeed) || stirSpeed < 0) {
+        alert('请输入有效的搅拌转速');
+        return;
+    }
+
+    try {
+        const resp = await fetch(`${API_BASE}/clean`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                water_volume_ml: waterVolume,
+                stir_speed_rpm: stirSpeed,
+            }),
+        });
+
+        if (!resp.ok) {
+            showError(await readApiError(resp));
+            return;
+        }
+
+        const data = await resp.json().catch(() => ({ success: true }));
+        if (data.success === false) {
+            showError(data.error || makeClientError(
+                'clean_failed', '清洗失败', '查看后端日志'));
+            return;
+        }
+
+        clearError();
+        startPolling();
+        fetchStatus();
+    } catch (e) {
+        console.error('Clean failed:', e);
+        showError(makeClientError(
+            'web_unavailable', '无法连接后端服务', '检查 ccme-web、nginx 和网络连接'));
+    }
+}
+
 async function stopWorkflow() {
     try {
         const resp = await fetch(`${API_BASE}/stop`, { method: 'POST' });
@@ -589,10 +643,10 @@ videoMse.addEventListener('playing', () => {
 // ── Init ──
 
 btnStart.addEventListener('click', startWorkflow);
+btnClean.addEventListener('click', startCleaning);
 btnStop.addEventListener('click', stopWorkflow);
 btnReset.addEventListener('click', resetWorkflow);
 deadVolumeEnabled.addEventListener('change', () => {
-    deadVolumeInput.disabled = !deadVolumeEnabled.checked;
     if (deadVolumeEnabled.checked) {
         deadVolumeInput.focus();
     }

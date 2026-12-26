@@ -87,6 +87,7 @@
 | 方法 | 参数 | 返回 |
 | --- | --- | --- |
 | `Start` | `double volume_ml, int stir_speed_rpm, double heat_temp_c, double dispense_volume_ml, bool dead_volume_enabled, double dead_volume_ml` | `bool` |
+| `Clean` | `double water_volume_ml, int stir_speed_rpm` | `bool` |
 | `Stop` | - | `bool` |
 | `ClearError` | - | `bool` |
 | `GetStatus` | - | `string`（JSON） |
@@ -130,12 +131,14 @@
 工作流状态字符串：
 
 `idle`、`homing`、`injecting_water`、`heating`、`stirring`、
-`checking_dissolution`、`moving_to_vial`、`dispensing`、`complete`、`error`。
+`checking_dissolution`、`moving_to_vial`、`dispensing`、
+`cleaning_injecting_water`、`cleaning_stirring`、`cleaning_dispensing`、
+`complete`、`error`。
 
 ## 调用关系
 
 ```
-ccme-web (HTTP) ──Start/Stop──> ccme-orchestrator
+ccme-web (HTTP) ──Start/Clean/Stop──> ccme-orchestrator
                                       │
         ┌─────────────┬───────────────┼──────────────┬──────────────┐
         ▼             ▼               ▼              ▼              ▼

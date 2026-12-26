@@ -135,6 +135,10 @@ std::string ToString(WorkflowState state) {
         case WorkflowState::kCheckingDissolution: return "checking_dissolution";
         case WorkflowState::kDispensing: return "dispensing";
         case WorkflowState::kMovingToVial: return "moving_to_vial";
+        case WorkflowState::kCleaningInjectingWater:
+            return "cleaning_injecting_water";
+        case WorkflowState::kCleaningStirring: return "cleaning_stirring";
+        case WorkflowState::kCleaningDispensing: return "cleaning_dispensing";
         case WorkflowState::kComplete: return "complete";
         case WorkflowState::kError: return "error";
     }
@@ -279,6 +283,91 @@ struct Workflow::Impl {
             }
         }
         return false;
+    }
+
+    void RunClean(double water_volume_ml, int stir_speed_rpm) {
+        std::string fmc_error;
+        if (!ConnectFmc(fmc_error)) {
+            if (stop_requested.load(std::memory_order_relaxed)) {
+                return;
+            }
+            Fail("fmc_unavailable", "FMC 控制器连接失败: " + fmc_error,
+                 "检查控制器电源、网线和 IP 配置", "fmc");
+            return;
+        }
+        if (stop_requested.load(std::memory_order_relaxed)) {
+            return;
+        }
+
+        SetState(WorkflowState::kHoming);
+        if (auto result = dbus.FmcReturnHome(); !result) {
+            if (stop_requested.load(std::memory_order_relaxed)) {
+                return;
+            }
+            Fail("fmc_home_failed",
+                 "三轴回零失败: " + result.error().message,
+                 "检查限位开关、机械结构和 FMC 状态", "fmc");
+            return;
+        }
+        if (stop_requested.load(std::memory_order_relaxed)) {
+            return;
+        }
+
+        // Step 1: pump1 draws deionized water into the beaker.
+        SetState(WorkflowState::kCleaningInjectingWater);
+        if (auto result = dbus.PumpStart(water_volume_ml); !result) {
+            Fail("pump_start_failed",
+                 "清洗注水泵启动失败: " + result.error().message,
+                 "检查蠕动泵 PWM/GPIO 接线、供电和权限", "pump");
+            return;
+        }
+        const int fill_ms = static_cast<int>(
+            water_volume_ml / CCME_PUMP0_FLOW_RATE * 1000.0) + 500;
+        if (!SleepUnlessStopped(fill_ms)) {
+            return;
+        }
+
+        // Step 2: start stirring while the liquid is pumped out.
+        SetState(WorkflowState::kCleaningStirring);
+        if (auto result = dbus.StirrerStart(stir_speed_rpm); !result) {
+            Fail("stirrer_start_failed",
+                 "清洗搅拌启动失败: " + result.error().message,
+                 "检查磁力搅拌器串口连接和转子", "stirrer");
+            return;
+        }
+
+        // Step 3: move to vial slot 1 and pump2 empties the liquid into it.
+        SetState(WorkflowState::kCleaningDispensing);
+        if (auto result = dbus.FmcMoveToVial(0); !result) {
+            Fail("fmc_move_failed",
+                 "清洗时移动平台到 1 号小瓶失败: " +
+                     result.error().message,
+                 "检查 FMC 状态、限位开关和机械结构", "fmc");
+            return;
+        }
+        if (!SleepUnlessStopped(500)) {
+            return;
+        }
+        if (auto result = dbus.Pump2Start(water_volume_ml); !result) {
+            Fail("dispense_pump_failed",
+                 "清洗排液泵启动失败: " + result.error().message,
+                 "检查分装泵 PWM/GPIO 接线、供电和权限", "pump2");
+            return;
+        }
+        const int drain_ms = static_cast<int>(
+            water_volume_ml / CCME_PUMP1_FLOW_RATE * 1000.0) + 500;
+        if (!SleepUnlessStopped(drain_ms)) {
+            return;
+        }
+
+        (void)dbus.Pump2Stop();
+        (void)dbus.StirrerStop();
+
+        if (stop_requested.load(std::memory_order_relaxed)) {
+            return;
+        }
+        SetState(WorkflowState::kComplete);
+        std::cerr << "[ORCH] Cleaning finished\n";
     }
 
     void Run() {
@@ -572,6 +661,43 @@ std::expected<bool, WorkflowError> Workflow::Start(
     impl_->state.store(WorkflowState::kHoming, std::memory_order_relaxed);
 
     impl_->workflow_thread = std::thread([this]() { impl_->Run(); });
+    return true;
+}
+
+std::expected<bool, WorkflowError> Workflow::Clean(double water_volume_ml,
+                                                   int stir_speed_rpm) {
+    const auto current = impl_->state.load(std::memory_order_relaxed);
+    if (current != WorkflowState::kIdle &&
+        current != WorkflowState::kComplete &&
+        current != WorkflowState::kError) {
+        std::cerr << "[ORCH] Clean rejected: state="
+                  << ToString(current) << "\n";
+        return std::unexpected(WorkflowError::kAlreadyRunning);
+    }
+
+    if (water_volume_ml <= 0.0 || stir_speed_rpm < 0) {
+        std::cerr << "[ORCH] Clean rejected: invalid params water="
+                  << water_volume_ml << "ml stir=" << stir_speed_rpm
+                  << "RPM\n";
+        return std::unexpected(WorkflowError::kInvalidParams);
+    }
+
+    std::cerr << "[ORCH] Clean: water=" << water_volume_ml
+              << "ml stir=" << stir_speed_rpm << "RPM\n";
+
+    if (impl_->workflow_thread.joinable()) {
+        impl_->workflow_thread.join();
+    }
+
+    impl_->current_vial.store(0, std::memory_order_relaxed);
+    impl_->stop_requested.store(false, std::memory_order_relaxed);
+    impl_->ClearErrorInfo();
+    impl_->state.store(WorkflowState::kHoming, std::memory_order_relaxed);
+
+    impl_->workflow_thread = std::thread([this, water_volume_ml,
+                                          stir_speed_rpm]() {
+        impl_->RunClean(water_volume_ml, stir_speed_rpm);
+    });
     return true;
 }
 

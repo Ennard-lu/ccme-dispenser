@@ -427,12 +427,6 @@ header h1 {
     width: auto;
 }
 
-.dead-volume-controls input[type="number"]:disabled {
-    background: var(--gray-10);
-    color: var(--gray-60);
-    cursor: not-allowed;
-}
-
 /* ── Buttons ── */
 
 .action-bar {
@@ -464,6 +458,13 @@ header h1 {
 }
 .btn-primary:hover:not(:disabled) { background: var(--red-80); }
 .btn-primary:active:not(:disabled) { background: var(--red-80); }
+
+.btn-clean {
+    background: var(--gold);
+    color: var(--gray-80);
+}
+.btn-clean:hover:not(:disabled) { background: var(--gold-20); color: var(--gray-80); }
+.btn-clean:active:not(:disabled) { background: var(--gold-20); color: var(--gray-80); }
 
 .btn-danger {
     background: var(--gray-30);

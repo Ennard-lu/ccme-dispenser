@@ -35,6 +35,14 @@ struct StartParams {
 
 using StartCallback =
     std::function<std::expected<void, ApiError>(const StartParams& params)>;
+
+struct CleanParams {
+    double water_volume_ml{0.0};
+    int stir_speed_rpm{200};
+};
+
+using CleanCallback =
+    std::function<std::expected<void, ApiError>(const CleanParams& params)>;
 using StopCallback = std::function<std::expected<void, ApiError>()>;
 using ResetCallback = std::function<std::expected<void, ApiError>()>;
 
@@ -61,6 +69,7 @@ public:
 
     void SetStatusCallback(StatusCallback cb);
     void SetStartCallback(StartCallback cb);
+    void SetCleanCallback(CleanCallback cb);
     void SetStopCallback(StopCallback cb);
     void SetResetCallback(ResetCallback cb);
 

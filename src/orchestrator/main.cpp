@@ -94,6 +94,22 @@ int main() {
                     }
                     return *result;
                 }),
+            sdbus::registerMethod("Clean").implementedAs(
+                [&workflow](double water_volume_ml,
+                            int stir_speed_rpm) -> bool {
+                    std::cerr << "[ORCH] D-Bus: Clean(" << water_volume_ml
+                              << ", " << stir_speed_rpm << ")\n";
+                    auto result =
+                        workflow->Clean(water_volume_ml, stir_speed_rpm);
+                    if (!result) {
+                        auto message =
+                            std::string{"Workflow clean failed: "} +
+                            WorkflowErrorToString(result.error());
+                        ccme::dbus::ThrowError(ccme::dbus::kOrchestrator,
+                                               message);
+                    }
+                    return *result;
+                }),
             sdbus::registerMethod("Stop").implementedAs([&workflow]() -> bool {
                 std::cerr << "[ORCH] D-Bus: Stop\n";
                 auto result = workflow->Stop();

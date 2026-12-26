@@ -174,6 +174,38 @@ int main() {
                 return {};
             });
 
+        server->SetCleanCallback(
+            [control, &update_cached_control_state](
+                const ccme::web::CleanParams& params)
+                -> std::expected<void, ccme::web::ApiError> {
+                std::cerr << "[WEB] Clean callback: water="
+                          << params.water_volume_ml
+                          << "ml stir=" << params.stir_speed_rpm << "RPM\n";
+                auto result =
+                    control->Call(ccme::dbus::kOrchestrator, "Clean",
+                                  params.water_volume_ml,
+                                  params.stir_speed_rpm);
+                if (!result) {
+                    const std::string message = result.error().message;
+                    const std::string code =
+                        ClassifyWorkflowError(message, "clean_failed");
+                    std::string hint =
+                        "查看系统错误提示和 ccme-dispenser 日志";
+                    if (code == "already_running") {
+                        hint = "等待当前流程结束，或先点击停止";
+                    } else if (code == "orchestrator_unavailable") {
+                        hint = "检查 ccme-dispenser 是否运行以及 D-Bus 权限";
+                    } else if (code == "invalid_request") {
+                        hint = "检查清洗水量和搅拌转速";
+                    }
+                    return std::unexpected(ccme::web::ApiError{
+                        code, message, std::move(hint)});
+                }
+                std::cerr << "[WEB] Clean forwarded to orchestrator\n";
+                update_cached_control_state("homing");
+                return {};
+            });
+
         server->SetStopCallback(
             [control, &update_cached_control_state]()
                 -> std::expected<void, ccme::web::ApiError> {

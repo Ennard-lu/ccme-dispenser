@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>CCME Dispenser</title>
-    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="style.css?v=clean1">
 </head>
 <body>
     <div class="app">
@@ -70,7 +70,7 @@
                             <h3>基本选项</h3>
                             <div class="params-grid">
                                 <div class="input-group">
-                                    <label for="volume-input">注水量 (ml)</label>
+                                    <label for="volume-input">注水量 / 清洗水量 (ml)</label>
                                     <input type="number" id="volume-input" min="1" max="1000" value="100" step="1">
                                 </div>
                                 <div class="input-group">
@@ -80,12 +80,12 @@
                                 <div class="input-group dead-volume-group">
                                     <label for="dead-volume-input">死体积 (ml)</label>
                                     <div class="dead-volume-controls">
-                                        <label class="checkbox-label" for="dead-volume-enabled"
+                                        <label class="checkbox-label"
                                                title="勾选后，第一个槽位会额外输送死体积量的液体">
                                             <input type="checkbox" id="dead-volume-enabled">
                                             <span>启用</span>
                                         </label>
-                                        <input type="number" id="dead-volume-input" min="0" max="1000" value="0" step="0.1" disabled>
+                                        <input type="number" id="dead-volume-input" min="0" max="1000" value="0" step="0.1">
                                     </div>
                                 </div>
                             </div>
@@ -105,6 +105,10 @@
                         </div>
                         <div class="action-bar">
                             <button id="btn-start" class="btn btn-primary">&#9654; 启动</button>
+                            <button id="btn-clean" class="btn btn-clean"
+                                    title="使用当前注水量和搅拌转速执行清洗：泵1抽去离子水 &rarr; 搅拌 &rarr; 泵2排至 1 号小瓶">
+                                清洗
+                            </button>
                             <button id="btn-stop" class="btn btn-danger" disabled>&#9724; 停止</button>
                         </div>
                         <div class="progress-info">
@@ -210,6 +214,6 @@
     </div>
 
     <script src="mpegts.min.js"></script>
-    <script src="app.js"></script>
+    <script src="app.js?v=clean1"></script>
 </body>
 </html>

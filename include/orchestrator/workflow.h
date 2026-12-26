@@ -17,6 +17,9 @@ enum class WorkflowState {
     kCheckingDissolution,
     kDispensing,
     kMovingToVial,
+    kCleaningInjectingWater,
+    kCleaningStirring,
+    kCleaningDispensing,
     kComplete,
     kError,
 };
@@ -73,6 +76,12 @@ public:
                                               double heat_temp_c, double dispense_volume_ml,
                                               bool dead_volume_enabled = false,
                                               double dead_volume_ml = 0.0);
+    // Cleaning routine:
+    //   1. Pump1 draws water_volume_ml of deionized water
+    //   2. Stirrer starts at stir_speed_rpm
+    //   3. Platform moves to vial slot 1 and pump2 empties the liquid into it
+    std::expected<bool, WorkflowError> Clean(double water_volume_ml,
+                                             int stir_speed_rpm);
     std::expected<bool, WorkflowError> Stop();
     // Stop the machine if needed, clear the latched error and return to idle.
     // Only valid when idle (clears a stale error) or in the error/complete state.
