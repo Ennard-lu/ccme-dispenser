@@ -6,6 +6,8 @@ const volumeInput = document.getElementById('volume-input');
 const stirSpeedInput = document.getElementById('stir-speed-input');
 const heatTempInput = document.getElementById('heat-temp-input');
 const dispenseVolumeInput = document.getElementById('dispense-volume-input');
+const deadVolumeEnabled = document.getElementById('dead-volume-enabled');
+const deadVolumeInput = document.getElementById('dead-volume-input');
 const btnStart = document.getElementById('btn-start');
 const btnStop = document.getElementById('btn-stop');
 const currentVialEl = document.getElementById('current-vial');
@@ -331,6 +333,12 @@ async function startWorkflow() {
     const dispenseVolume = parseFloat(dispenseVolumeInput.value);
     if (isNaN(dispenseVolume) || dispenseVolume <= 0) { alert('请输入有效的转移量'); return; }
 
+    let deadVolume = 0;
+    if (deadVolumeEnabled.checked) {
+        deadVolume = parseFloat(deadVolumeInput.value);
+        if (isNaN(deadVolume) || deadVolume <= 0) { alert('请输入大于 0 的死体积'); return; }
+    }
+
     try {
         const resp = await fetch(`${API_BASE}/start`, {
             method: 'POST',
@@ -340,6 +348,8 @@ async function startWorkflow() {
                 stir_speed_rpm: stirSpeed,
                 heat_temp_c: heatTemp,
                 dispense_volume_ml: dispenseVolume,
+                dead_volume_enabled: deadVolumeEnabled.checked,
+                dead_volume_ml: deadVolume,
             }),
         });
 
@@ -581,6 +591,12 @@ videoMse.addEventListener('playing', () => {
 btnStart.addEventListener('click', startWorkflow);
 btnStop.addEventListener('click', stopWorkflow);
 btnReset.addEventListener('click', resetWorkflow);
+deadVolumeEnabled.addEventListener('change', () => {
+    deadVolumeInput.disabled = !deadVolumeEnabled.checked;
+    if (deadVolumeEnabled.checked) {
+        deadVolumeInput.focus();
+    }
+});
 
 fetchStatus();
 updateVialGrid(36, 0, 'idle');

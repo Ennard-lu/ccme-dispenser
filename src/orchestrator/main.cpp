@@ -20,6 +20,8 @@ namespace {
             return "workflow is not running";
         case WorkflowError::kNotInError:
             return "workflow is running; reset is only allowed in error/idle";
+        case WorkflowError::kInvalidParams:
+            return "invalid workflow parameters";
         case WorkflowError::kModuleUnavailable:
             return "required module is unavailable";
         case WorkflowError::kDispenseFailed:
@@ -37,6 +39,8 @@ namespace {
     json["current_vial"] = status.current_vial;
     json["total_vials"] = status.total_vials;
     json["ai_check_skipped"] = status.ai_check_skipped;
+    json["dead_volume_enabled"] = status.dead_volume_enabled;
+    json["dead_volume_ml"] = status.dead_volume_ml;
 
     if (status.error) {
         const auto& error = *status.error;
@@ -70,14 +74,18 @@ int main() {
         object->addVTable(
             sdbus::registerMethod("Start").implementedAs(
                 [&workflow](double volume_ml, int stir_speed_rpm,
-                            double heat_temp_c,
-                            double dispense_volume_ml) -> bool {
+                            double heat_temp_c, double dispense_volume_ml,
+                            bool dead_volume_enabled,
+                            double dead_volume_ml) -> bool {
                     std::cerr << "[ORCH] D-Bus: Start(" << volume_ml << ", "
                               << stir_speed_rpm << ", " << heat_temp_c << ", "
-                              << dispense_volume_ml << ")\n";
-                    auto result = workflow->Start(volume_ml, stir_speed_rpm,
-                                                  heat_temp_c,
-                                                  dispense_volume_ml);
+                              << dispense_volume_ml << ", "
+                              << std::boolalpha << dead_volume_enabled << ", "
+                              << dead_volume_ml << ")\n";
+                    auto result = workflow->Start(
+                        volume_ml, stir_speed_rpm, heat_temp_c,
+                        dispense_volume_ml, dead_volume_enabled,
+                        dead_volume_ml);
                     if (!result) {
                         auto message = std::string{"Workflow start failed: "} +
                                        WorkflowErrorToString(result.error());

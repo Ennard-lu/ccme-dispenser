@@ -86,7 +86,7 @@
 
 | 方法 | 参数 | 返回 |
 | --- | --- | --- |
-| `Start` | `double volume_ml, int stir_speed_rpm, double heat_temp_c, double dispense_volume_ml` | `bool` |
+| `Start` | `double volume_ml, int stir_speed_rpm, double heat_temp_c, double dispense_volume_ml, bool dead_volume_enabled, double dead_volume_ml` | `bool` |
 | `Stop` | - | `bool` |
 | `ClearError` | - | `bool` |
 | `GetStatus` | - | `string`（JSON） |
@@ -102,6 +102,8 @@
   "current_vial": 0,
   "total_vials": 36,
   "ai_check_skipped": false,
+  "dead_volume_enabled": false,
+  "dead_volume_ml": 0.0,
   "error": {
     "active": true,
     "code": "fmc_home_failed",

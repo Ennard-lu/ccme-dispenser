@@ -147,6 +147,8 @@ struct Workflow::Impl {
     int stir_speed_rpm{200};
     double heat_temp_c{50.0};
     double dispense_volume_ml{10.0};
+    bool dead_volume_enabled{false};
+    double dead_volume_ml{0.0};
     std::atomic<int> current_vial{0};
     int total_vials{0};
     std::atomic<bool> stop_requested{false};
@@ -470,14 +472,24 @@ struct Workflow::Impl {
             }
 
             SetState(WorkflowState::kDispensing);
-            if (auto result = dbus.Pump2Start(dispense_volume_ml); !result) {
+            // Dead volume is only added to the first vial: pump the extra
+            // liquid on the first transfer so the tubing is primed before the
+            // target volumes are delivered to the remaining vials.
+            double vial_dispense_ml = dispense_volume_ml;
+            if (vial == 0 && dead_volume_enabled && dead_volume_ml > 0.0) {
+                vial_dispense_ml += dead_volume_ml;
+                std::cerr << "[ORCH] First vial includes dead volume: "
+                          << dead_volume_ml << " ml, total dispense="
+                          << vial_dispense_ml << " ml\n";
+            }
+            if (auto result = dbus.Pump2Start(vial_dispense_ml); !result) {
                 Fail("dispense_pump_failed",
                      "分装泵启动失败: " + result.error().message,
                      "检查分装泵 PWM/GPIO 接线、供电和权限", "pump2");
                 return;
             }
             const int dispense_ms = static_cast<int>(
-                dispense_volume_ml / CCME_PUMP1_FLOW_RATE * 1000.0) + 500;
+                vial_dispense_ml / CCME_PUMP1_FLOW_RATE * 1000.0) + 500;
             if (!SleepUnlessStopped(dispense_ms)) {
                 return;
             }
@@ -517,7 +529,8 @@ Workflow& Workflow::operator=(Workflow&&) noexcept = default;
 
 std::expected<bool, WorkflowError> Workflow::Start(
     double volume_ml, int stir_speed_rpm, double heat_temp_c,
-    double dispense_volume_ml) {
+    double dispense_volume_ml, bool dead_volume_enabled,
+    double dead_volume_ml) {
     const auto current = impl_->state.load(std::memory_order_relaxed);
     if (current != WorkflowState::kIdle &&
         current != WorkflowState::kComplete &&
@@ -527,10 +540,21 @@ std::expected<bool, WorkflowError> Workflow::Start(
         return std::unexpected(WorkflowError::kAlreadyRunning);
     }
 
+    if (dead_volume_enabled && dead_volume_ml < 0.0) {
+        std::cerr << "[ORCH] Start rejected: invalid dead volume "
+                  << dead_volume_ml << " ml\n";
+        return std::unexpected(WorkflowError::kInvalidParams);
+    }
+
     std::cerr << "[ORCH] Start: volume=" << volume_ml
               << "ml stir=" << stir_speed_rpm
               << "RPM temp=" << heat_temp_c
-              << "C dispense=" << dispense_volume_ml << "ml\n";
+              << "C dispense=" << dispense_volume_ml << "ml"
+              << " dead_volume="
+              << (dead_volume_enabled
+                      ? std::to_string(dead_volume_ml) + "ml"
+                      : std::string{"off"})
+              << "\n";
 
     if (impl_->workflow_thread.joinable()) {
         impl_->workflow_thread.join();
@@ -540,6 +564,8 @@ std::expected<bool, WorkflowError> Workflow::Start(
     impl_->stir_speed_rpm = stir_speed_rpm;
     impl_->heat_temp_c = heat_temp_c;
     impl_->dispense_volume_ml = dispense_volume_ml;
+    impl_->dead_volume_enabled = dead_volume_enabled;
+    impl_->dead_volume_ml = dead_volume_ml;
     impl_->current_vial.store(0, std::memory_order_relaxed);
     impl_->stop_requested.store(false, std::memory_order_relaxed);
     impl_->ClearErrorInfo();
@@ -614,6 +640,8 @@ WorkflowSnapshot Workflow::GetStatus() const {
         impl_->current_vial.load(std::memory_order_relaxed);
     snapshot.total_vials = impl_->total_vials;
     snapshot.ai_check_skipped = impl_->skip_ai_check;
+    snapshot.dead_volume_enabled = impl_->dead_volume_enabled;
+    snapshot.dead_volume_ml = impl_->dead_volume_ml;
     snapshot.error = impl_->ErrorCopy();
     return snapshot;
 }

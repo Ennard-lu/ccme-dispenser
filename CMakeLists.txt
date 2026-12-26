@@ -40,15 +40,15 @@ set(CCME_STIRRER_BAUD_RATE 9600 CACHE STRING "Serial port baud rate")
 
 # Camera options
 set(CCME_CAMERA_STREAM_URL "tcp://127.0.0.1:7778" CACHE STRING "GStreamer video pipeline")
-set(CCME_CAMERA_CHECK_INTERVAL_MS 1000 CACHE STRING "Dissolution check interval (ms)")
+set(CCME_CAMERA_CHECK_INTERVAL_MS 10000 CACHE STRING "Dissolution check interval (ms)")
 
-# Cloud vision options (OpenAI-compatible API)
-set(CCME_AI_API_URL "https://api.openai.com/v1/chat/completions" CACHE STRING
+# Cloud vision options (DeepSeek official API, OpenAI-compatible)
+set(CCME_AI_API_URL "https://api.deepseek.com/chat/completions" CACHE STRING
     "OpenAI-compatible chat completions endpoint (base URL also accepted)")
 set(CCME_AI_API_KEY "" CACHE STRING
-    "API key fallback; prefer the CCME_AI_API_KEY environment variable")
-set(CCME_AI_MODEL "gpt-4o-mini" CACHE STRING
-    "Vision-capable model name")
+    "API key fallback; prefer CCME_AI_API_KEY or DEEPSEEK_API_KEY env")
+set(CCME_AI_MODEL "deepseek-flash" CACHE STRING
+    "Vision-capable model name (deepseek-flash = DeepSeek-V4.1-Flash-1214)")
 set(CCME_AI_TIMEOUT_SEC 30 CACHE STRING
     "Cloud vision HTTP timeout (s)")
 set(CCME_AI_MAX_TOKENS 300 CACHE STRING
@@ -61,8 +61,8 @@ set(CCME_AI_IMAGE_MAX_SIDE 1024 CACHE STRING
     "Longest image side before upload, 0 disables resizing")
 set(CCME_AI_PROMPT "" CACHE STRING
     "Extra instructions appended to the prompt loaded from the prompt file")
-set(CCME_AI_DISABLE_THINKING OFF CACHE BOOL
-    "Send thinking.type=disabled (recommended for Doubao-Seed-2.0-mini)")
+set(CCME_AI_DISABLE_THINKING ON CACHE BOOL
+    "Send thinking.type=disabled (recommended for DeepSeek V4.1 Flash / Doubao)")
 if(CCME_AI_DISABLE_THINKING)
     set(CCME_AI_DISABLE_THINKING_VALUE 1)
 else()

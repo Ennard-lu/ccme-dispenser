@@ -42,6 +42,9 @@ void SignalHandler(int) {
     if (message.find("reset is only allowed") != std::string::npos) {
         return "not_in_error";
     }
+    if (message.find("invalid workflow parameters") != std::string::npos) {
+        return "invalid_request";
+    }
     if (message.find("ServiceUnknown") != std::string::npos ||
         message.find("not provided by any .service files") !=
             std::string::npos ||
@@ -90,6 +93,8 @@ int main() {
             {"current_vial", 0},
             {"total_vials", configured_total_vials},
             {"ai_check_skipped", false},
+            {"dead_volume_enabled", false},
+            {"dead_volume_ml", 0.0},
             {"error", nullptr},
             {"modules", {
                 {"pump", {{"online", true}, {"running", false}, {"error", ""}}},
@@ -138,12 +143,18 @@ int main() {
                           << "ml stir=" << params.stir_speed_rpm
                           << "RPM temp=" << params.heat_temp_c
                           << "C dispense=" << params.dispense_volume_ml
-                          << "ml\n";
+                          << "ml dead_volume="
+                          << (params.dead_volume_enabled
+                                  ? std::to_string(params.dead_volume_ml) + "ml"
+                                  : std::string{"off"})
+                          << "\n";
                 auto result =
                     control->Call(ccme::dbus::kOrchestrator, "Start",
                                   params.volume_ml, params.stir_speed_rpm,
                                   params.heat_temp_c,
-                                  params.dispense_volume_ml);
+                                  params.dispense_volume_ml,
+                                  params.dead_volume_enabled,
+                                  params.dead_volume_ml);
                 if (!result) {
                     const std::string message = result.error().message;
                     const std::string code =
@@ -240,6 +251,8 @@ int main() {
                         "检查 ccme-dispenser 是否运行以及 D-Bus 权限",
                         "orchestrator");
                     status["ai_check_skipped"] = false;
+                    status["dead_volume_enabled"] = false;
+                    status["dead_volume_ml"] = 0.0;
                 } else {
                     auto parsed = nlohmann::json::parse(
                         *orchestrator_status, nullptr, false);
@@ -262,6 +275,12 @@ int main() {
                         }
                         if (!status.contains("ai_check_skipped")) {
                             status["ai_check_skipped"] = false;
+                        }
+                        if (!status.contains("dead_volume_enabled")) {
+                            status["dead_volume_enabled"] = false;
+                        }
+                        if (!status.contains("dead_volume_ml")) {
+                            status["dead_volume_ml"] = 0.0;
                         }
                         if (!status.contains("error")) {
                             status["error"] = nullptr;

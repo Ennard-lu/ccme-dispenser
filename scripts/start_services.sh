@@ -2,7 +2,7 @@
 set -e
 
 # Cloud vision API key (used by ccme-camera). Export it before running:
-#   export CCME_AI_API_KEY="sk-..."
+#   export CCME_AI_API_KEY="..."       # or DEEPSEEK_API_KEY for DeepSeek
 # If this script is launched with sudo, use `sudo -E` to preserve the variable.
 # Optional overrides: CCME_AI_API_URL, CCME_AI_MODEL, CCME_AI_PROMPT.
 # Debug only: export CCME_SKIP_AI_CHECK=y to skip AI dissolution detection.

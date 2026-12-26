@@ -25,6 +25,7 @@ enum class WorkflowError {
     kAlreadyRunning,
     kNotRunning,
     kNotInError,
+    kInvalidParams,
     kModuleUnavailable,
     kDispenseFailed,
     kDissolutionFailed,
@@ -51,6 +52,8 @@ struct WorkflowSnapshot {
     int current_vial{0};
     int total_vials{0};
     bool ai_check_skipped{false};
+    bool dead_volume_enabled{false};
+    double dead_volume_ml{0.0};
     std::optional<WorkflowErrorInfo> error;
 };
 
@@ -67,7 +70,9 @@ public:
     Workflow& operator=(Workflow&&) noexcept;
 
     std::expected<bool, WorkflowError> Start(double volume_ml, int stir_speed_rpm,
-                                              double heat_temp_c, double dispense_volume_ml);
+                                              double heat_temp_c, double dispense_volume_ml,
+                                              bool dead_volume_enabled = false,
+                                              double dead_volume_ml = 0.0);
     std::expected<bool, WorkflowError> Stop();
     // Stop the machine if needed, clear the latched error and return to idle.
     // Only valid when idle (clears a stale error) or in the error/complete state.

@@ -133,6 +133,9 @@ std::expected<bool, WebError> HttpServer::Start() {
             params.stir_speed_rpm = body.value("stir_speed_rpm", 200);
             params.heat_temp_c = body.value("heat_temp_c", 50.0);
             params.dispense_volume_ml = body.value("dispense_volume_ml", 10.0);
+            params.dead_volume_enabled =
+                body.value("dead_volume_enabled", false);
+            params.dead_volume_ml = body.value("dead_volume_ml", 0.0);
         } catch (const std::exception& e) {
             SetJsonError(res, ApiError{
                 "invalid_request",
@@ -142,10 +145,24 @@ std::expected<bool, WebError> HttpServer::Start() {
             return;
         }
 
+        if (params.dead_volume_enabled && params.dead_volume_ml < 0.0) {
+            SetJsonError(res, ApiError{
+                "invalid_request",
+                "死体积不能为负数",
+                "请输入大于等于 0 的死体积",
+            });
+            return;
+        }
+
         std::cerr << "[WEB] POST /api/start volume=" << params.volume_ml
                   << "ml stir=" << params.stir_speed_rpm
                   << "RPM temp=" << params.heat_temp_c
-                  << "C dispense=" << params.dispense_volume_ml << "ml\n";
+                  << "C dispense=" << params.dispense_volume_ml << "ml"
+                  << " dead_volume="
+                  << (params.dead_volume_enabled
+                          ? std::to_string(params.dead_volume_ml) + "ml"
+                          : std::string{"off"})
+                  << "\n";
 
         if (!impl_->start_cb) {
             SetJsonError(res, ApiError{

@@ -40,14 +40,17 @@ cmake --build . -j$(nproc)
 ```bash
 cmake .. -DCMAKE_TOOLCHAIN_FILE=cmake/aarch64-toolchain.cmake \
          -DCMAKE_BUILD_TYPE=Release \
-         -DCCME_AI_API_URL="https://api.openai.com/v1/chat/completions" \
-         -DCCME_AI_MODEL="gpt-4o-mini"
+         -DCCME_AI_API_URL="https://api.deepseek.com/chat/completions" \
+         -DCCME_AI_MODEL="deepseek-flash" \
+         -DCCME_AI_DISABLE_THINKING=ON
 ```
 
 API 密钥建议通过运行时环境变量提供，避免写入 CMake 缓存：
 
 ```bash
-export CCME_AI_API_KEY="sk-..."
+export CCME_AI_API_KEY="<DeepSeek API Key>"
+# 或使用官方环境变量名
+export DEEPSEEK_API_KEY="<DeepSeek API Key>"
 ```
 
 完整选项说明见 [camera.md](camera.md)，D-Bus 接口说明见 [dbus.md](dbus.md)，

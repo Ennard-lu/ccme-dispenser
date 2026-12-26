@@ -69,16 +69,16 @@ MPEG-TS 流；MJPEG 回退接口 `/api/stream` 优先读取 7778 的原始 H.264
 | `CCME_CAMERA_STREAM_URL` | `tcp://127.0.0.1:7778` | GStreamer 原始 H.264 流地址（仅用于 `ccme-camera` 截帧） |
 | `CCME_WEB_MPEGTS_URL` | `tcp://127.0.0.1:7777` | 网页 MSE 代理使用的 MPEG-TS 流地址；MJPEG 回退时也会尝试 |
 | `CCME_CAMERA_CHECK_INTERVAL_MS` | `1000` | 编排器轮询 `CheckDissolution` 的间隔（毫秒） |
-| `CCME_AI_API_URL` | `https://api.openai.com/v1/chat/completions` | OpenAI 兼容接口地址，也可只写 `https://api.openai.com` 或 `https://api.openai.com/v1` |
-| `CCME_AI_API_KEY` | 空 | API 密钥；建议改用环境变量，避免写入构建缓存 |
-| `CCME_AI_MODEL` | `gpt-4o-mini` | 支持图像输入的模型名 |
+| `CCME_AI_API_URL` | `https://api.deepseek.com/chat/completions` | OpenAI 兼容接口地址，也可写 `https://api.deepseek.com` 或 `/v1` |
+| `CCME_AI_API_KEY` | 空 | API 密钥；建议改用环境变量，也支持 `DEEPSEEK_API_KEY` / `ARK_API_KEY` |
+| `CCME_AI_MODEL` | `deepseek-flash` | 支持图像输入的模型名；`deepseek-flash` 当前对应 DeepSeek-V4.1-Flash-1214 |
 | `CCME_AI_TIMEOUT_SEC` | `30` | HTTP 请求超时（秒） |
 | `CCME_AI_MAX_TOKENS` | `300` | 模型最大输出 token 数 |
 | `CCME_AI_FRAME_COUNT` | `3` | 每次检测上传的帧数 |
 | `CCME_AI_JPEG_QUALITY` | `85` | 上传帧的 JPEG 质量 |
 | `CCME_AI_IMAGE_MAX_SIDE` | `1024` | 上传前最长边限制，`0` 表示不缩放 |
 | `CCME_AI_PROMPT` | 空 | 追加到提示词文件内容后的额外要求（可选） |
-| `CCME_AI_DISABLE_THINKING` | `OFF` | 发送 `thinking.type=disabled`，推荐用于 Doubao-Seed-2.0-mini 以降低延迟 |
+| `CCME_AI_DISABLE_THINKING` | `ON` | 发送 `thinking.type=disabled`，推荐用于 DeepSeek V4.1 Flash / Doubao 以降低延迟 |
 | `CCME_DISSOLUTION_TIMEOUT_SEC` | `3600` | 工作流等待溶解完成的最长时间（秒），`0` 表示不超时 |
 
 ### 环境变量（运行时覆盖）
@@ -86,9 +86,9 @@ MPEG-TS 流；MJPEG 回退接口 `/api/stream` 优先读取 7778 的原始 H.264
 启动 `ccme-camera` 前可设置以下变量，优先级高于 CMake 配置：
 
 ```bash
-export CCME_AI_API_URL="https://api.openai.com/v1/chat/completions"
-export CCME_AI_API_KEY="sk-..."
-export CCME_AI_MODEL="gpt-4o-mini"
+export CCME_AI_API_URL="https://api.deepseek.com/chat/completions"
+export CCME_AI_API_KEY="<DeepSeek API Key>"
+export CCME_AI_MODEL="deepseek-flash"
 export CCME_AI_TIMEOUT_SEC="30"
 export CCME_AI_PROMPT="请特别关注烧杯底部是否有未溶解的晶体。"
 export CCME_AI_PROMPT_FILE="$HOME/.config/ccme/ai_prompt.txt"
@@ -98,7 +98,7 @@ export CCME_AI_DISABLE_THINKING="1"
 # export CCME_SKIP_AI_CHECK="y"
 ```
 
-`CCME_AI_API_KEY` 不会写入日志；只会在启动日志中显示为 `set` 或 `not set`。
+`CCME_AI_API_KEY` / `DEEPSEEK_API_KEY` 不会写入日志；只会在启动日志中显示为 `set` 或 `not set`。
 
 ### AI 提示词文件
 
@@ -170,7 +170,7 @@ export CCME_AI_PROMPT="请特别关注烧杯底部是否有未溶解的晶体。
 
 ```json
 {
-  "model": "gpt-4o-mini",
+  "model": "deepseek-flash",
   "messages": [
     { "role": "system", "content": "<从 ~/.config/ccme/ai_prompt.txt 读取的提示词>" },
     {
@@ -193,6 +193,41 @@ export CCME_AI_PROMPT="请特别关注烧杯底部是否有未溶解的晶体。
 ```
 
 `dissolved` 判定为 `true` 时，`ccme-camera` 的 D-Bus `CheckDissolution` 返回 `true`，编排器随即停止加热和搅拌并开始分装。
+
+### 接入 DeepSeek 官方 API（DeepSeek-V4.1-Flash-1214）
+
+DeepSeek 官方 API 兼容 OpenAI Chat Completions。模型 ID 使用 `deepseek-flash`，当前对应 **DeepSeek-V4.1-Flash-1214**：
+
+```bash
+export CCME_AI_API_URL="https://api.deepseek.com/chat/completions"
+export CCME_AI_API_KEY="<DeepSeek API Key>"
+export CCME_AI_MODEL="deepseek-flash"
+export CCME_AI_DISABLE_THINKING="1"
+```
+
+也可以使用官方文档中的环境变量名，程序会按以下顺序读取密钥：
+
+```text
+CCME_AI_API_KEY -> DEEPSEEK_API_KEY -> ARK_API_KEY
+```
+
+例如：
+
+```bash
+export DEEPSEEK_API_KEY="<DeepSeek API Key>"
+```
+
+要点：
+
+- `CCME_AI_API_URL` 可写完整地址 `https://api.deepseek.com/chat/completions`，也可写 `https://api.deepseek.com` 或 `https://api.deepseek.com/v1`，程序会自动补全 `/chat/completions`。
+- 图片使用 `data:image/jpeg;base64,...` 的 `image_url` 格式，官方支持 JPEG/PNG/GIF/WebP，多帧放在同一条 user message 中。
+- `deepseek-flash` 默认开启思考模式；视觉溶解判断建议保持 `CCME_AI_DISABLE_THINKING=1`，发送 `"thinking": {"type": "disabled"}` 以降低延迟和费用。
+- 若关闭该选项，建议同时把 `CCME_AI_MAX_TOKENS` 提高到 `1000` 以上，避免思考内容占用输出额度。
+- 官方限制：请求体 48 MiB、单张内联图片 32 MiB；默认 1024px、3 帧 JPEG 远低于限制。
+- 响应中若包含 `reasoning_content` 会被忽略，只解析 `content` 中的 JSON。
+
+> 如果已有 `build/CMakeCache.txt`，修改源码默认值不会覆盖缓存，请显式重新配置：
+> `cmake -S . -B build -DCCME_AI_API_URL=https://api.deepseek.com/chat/completions -DCCME_AI_MODEL=deepseek-flash -DCCME_AI_DISABLE_THINKING=ON`
 
 ### 本地 OpenAI 兼容服务
 

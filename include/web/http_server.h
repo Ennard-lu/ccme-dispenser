@@ -29,6 +29,8 @@ struct StartParams {
     int stir_speed_rpm{200};
     double heat_temp_c{50.0};
     double dispense_volume_ml{10.0};
+    bool dead_volume_enabled{false};
+    double dead_volume_ml{0.0};
 };
 
 using StartCallback =

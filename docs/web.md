@@ -14,6 +14,8 @@
   "current_vial": 0,
   "total_vials": 36,
   "ai_check_skipped": false,
+  "dead_volume_enabled": false,
+  "dead_volume_ml": 0.0,
   "error": {
     "active": true,
     "code": "camera_stream_unavailable",
@@ -44,6 +46,7 @@
 
 - `error` 为 `null` 表示当前没有错误。
 - `ai_check_skipped` 为 `true` 表示已通过 `CCME_SKIP_AI_CHECK` 跳过 AI 溶解检测，工作流会直接进入分装。
+- `dead_volume_enabled` / `dead_volume_ml` 表示本次流程是否启用了死体积补偿以及对应体积。
 - 模块 `online: false` 时，`error` 包含对应的 D-Bus 错误信息。
 - 编排器不可用时，`error.code` 为 `orchestrator_unavailable`。
 - 前端每 500ms 轮询一次该接口，因此错误通常在一个轮询周期内显示。
@@ -59,9 +62,15 @@
   "volume_ml": 100,
   "stir_speed_rpm": 200,
   "heat_temp_c": 50,
-  "dispense_volume_ml": 10
+  "dispense_volume_ml": 10,
+  "dead_volume_enabled": false,
+  "dead_volume_ml": 0
 }
 ```
+
+`dead_volume_enabled` 为 `true` 时，第一个槽位（索引 0）分装时会额外输送
+`dead_volume_ml` 毫升液体，用于补偿管路死体积；其余槽位仍然只输送
+`dispense_volume_ml`。`dead_volume_ml` 不能为负数，否则返回 `400 invalid_request`。
 
 - `200`：流程已启动
 - `400`：请求 JSON/参数错误（`invalid_request`）

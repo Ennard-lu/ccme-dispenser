@@ -127,6 +127,12 @@ struct PromptFile {
     ai::VisionConfig config;
     config.api_url = EnvString("CCME_AI_API_URL", CCME_AI_API_URL);
     config.api_key = EnvString("CCME_AI_API_KEY", CCME_AI_API_KEY);
+    if (config.api_key.empty()) {
+        config.api_key = EnvString("DEEPSEEK_API_KEY", "");
+    }
+    if (config.api_key.empty()) {
+        config.api_key = EnvString("ARK_API_KEY", "");
+    }
     config.model = EnvString("CCME_AI_MODEL", CCME_AI_MODEL);
     config.timeout_sec = EnvInt("CCME_AI_TIMEOUT_SEC", CCME_AI_TIMEOUT_SEC);
     config.max_tokens = CCME_AI_MAX_TOKENS;

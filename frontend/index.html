@@ -77,6 +77,17 @@
                                     <label for="dispense-volume-input">转移量 (ml)</label>
                                     <input type="number" id="dispense-volume-input" min="1" max="1000" value="10" step="1">
                                 </div>
+                                <div class="input-group dead-volume-group">
+                                    <label for="dead-volume-input">死体积 (ml)</label>
+                                    <div class="dead-volume-controls">
+                                        <label class="checkbox-label" for="dead-volume-enabled"
+                                               title="勾选后，第一个槽位会额外输送死体积量的液体">
+                                            <input type="checkbox" id="dead-volume-enabled">
+                                            <span>启用</span>
+                                        </label>
+                                        <input type="number" id="dead-volume-input" min="0" max="1000" value="0" step="0.1" disabled>
+                                    </div>
+                                </div>
                             </div>
                         </div>
                         <div class="params-section">
