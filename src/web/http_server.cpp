@@ -30,7 +30,8 @@ namespace {
 
 [[nodiscard]] int HttpStatusForError(const ApiError& error) {
     if (error.code == "already_running" || error.code == "not_running" ||
-        error.code == "not_in_error") {
+        error.code == "not_in_error" ||
+        error.code == "not_in_dissolution") {
         return 409;
     }
     if (error.code == "orchestrator_unavailable" ||
@@ -75,6 +76,7 @@ struct HttpServer::Impl {
     ChatCallback chat_cb;
     StopCallback stop_cb;
     ResetCallback reset_cb;
+    CheckCallback check_cb;
     std::unique_ptr<httplib::Server> svr;
     std::thread server_thread;
 
@@ -115,6 +117,10 @@ void HttpServer::SetStopCallback(StopCallback cb) {
 
 void HttpServer::SetResetCallback(ResetCallback cb) {
     impl_->reset_cb = std::move(cb);
+}
+
+void HttpServer::SetCheckCallback(CheckCallback cb) {
+    impl_->check_cb = std::move(cb);
 }
 
 std::expected<bool, WebError> HttpServer::Start() {
@@ -325,6 +331,28 @@ std::expected<bool, WebError> HttpServer::Start() {
         std::cerr << "[WEB] Stop ok\n";
         res.status = 200;
         res.set_content(R"({"success":true})", "application/json");
+    });
+
+    impl_->svr->Post("/api/check", [this](const httplib::Request&,
+                                           httplib::Response& res) {
+        std::cerr << "[WEB] POST /api/check\n";
+        if (!impl_->check_cb) {
+            SetJsonError(res, ApiError{
+                "service_unavailable", "检测回调未注册", "检查 ccme-web 配置"});
+            return;
+        }
+
+        auto result = impl_->check_cb();
+        if (!result) {
+            SetJsonError(res, result.error());
+            return;
+        }
+
+        nlohmann::json json;
+        json["success"] = true;
+        json["dissolved"] = *result;
+        res.status = 200;
+        res.set_content(json.dump(), "application/json");
     });
 
     impl_->svr->Post("/api/reset", [this](const httplib::Request&,

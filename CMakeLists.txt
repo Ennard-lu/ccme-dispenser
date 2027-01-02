@@ -40,7 +40,6 @@ set(CCME_STIRRER_BAUD_RATE 9600 CACHE STRING "Serial port baud rate")
 
 # Camera options
 set(CCME_CAMERA_STREAM_URL "tcp://127.0.0.1:7778" CACHE STRING "GStreamer video pipeline")
-set(CCME_CAMERA_CHECK_INTERVAL_MS 10000 CACHE STRING "Dissolution check interval (ms)")
 
 # Cloud vision options (DeepSeek official API, OpenAI-compatible)
 set(CCME_AI_API_URL "https://api.deepseek.com/chat/completions" CACHE STRING
@@ -72,6 +71,8 @@ endif()
 # Dissolution workflow options
 set(CCME_DISSOLUTION_TIMEOUT_SEC 3600 CACHE STRING
     "Maximum time to wait for dissolution (s, 0 = no timeout)")
+set(CCME_DISSOLUTION_CHECK_INTERVAL_SEC 180 CACHE STRING
+    "Interval between AI dissolution checks during stirring (s)")
 
 # FMC options
 set(CCME_FMC_CONTROLLER_IP "192.168.0.30" CACHE STRING "FMC4030 controller IP address")
@@ -143,7 +144,6 @@ add_compile_definitions(
     CCME_STIRRER_BAUD_RATE=${CCME_STIRRER_BAUD_RATE}
 
     CCME_CAMERA_STREAM_URL="${CCME_CAMERA_STREAM_URL}"
-    CCME_CAMERA_CHECK_INTERVAL_MS=${CCME_CAMERA_CHECK_INTERVAL_MS}
 
     CCME_AI_API_URL="${CCME_AI_API_URL}"
     CCME_AI_API_KEY="${CCME_AI_API_KEY}"
@@ -157,6 +157,7 @@ add_compile_definitions(
     CCME_AI_DISABLE_THINKING=${CCME_AI_DISABLE_THINKING_VALUE}
 
     CCME_DISSOLUTION_TIMEOUT_SEC=${CCME_DISSOLUTION_TIMEOUT_SEC}
+    CCME_DISSOLUTION_CHECK_INTERVAL_SEC=${CCME_DISSOLUTION_CHECK_INTERVAL_SEC}
 
     CCME_FMC_CONTROLLER_IP="${CCME_FMC_CONTROLLER_IP}"
     CCME_FMC_CONTROLLER_PORT=${CCME_FMC_CONTROLLER_PORT}

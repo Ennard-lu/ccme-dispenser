@@ -193,7 +193,34 @@
 - 如果用户没有指定清洗水量，可使用 `water_volume_ml=100`、`stir_speed_rpm=200`，并在回复中说明。
 - 运行中重复调用返回 `409 already_running`；参数非法返回 `400 invalid_request`。
 
-## 接口 4：停止
+## 接口 4：立即检测溶解
+
+### `POST /api/check`
+
+仅在流程处于 `checking_dissolution` 状态时可用。执行一次手动溶解检测：
+
+1. 关闭搅拌
+2. 等待 10 秒让液体静止
+3. 调用一次 AI 视觉溶解检测
+4. 重新开启搅拌
+
+请求体：无。
+
+返回：
+
+```json
+{
+  "success": true,
+  "dissolved": true
+}
+```
+
+- `dissolved` 为 `true` 表示已完全溶解，`false` 表示尚未完全溶解
+- 该请求会等待约 10 秒以上才返回
+- 如果状态不是 `checking_dissolution`，返回 `409 not_in_dissolution`
+- 如果检测过程中流程被停止，返回 `409 not_running`
+
+## 接口 5：停止
 
 ### `POST /api/stop`
 
@@ -208,7 +235,7 @@
 - `409 not_running`：当前没有任何运行中的流程
 - `503 orchestrator_unavailable`：编排器不可用
 
-## 接口 5：重置 / 清除错误
+## 接口 6：重置 / 清除错误
 
 ### `POST /api/reset`
 
@@ -227,6 +254,7 @@
 - "启用 5ml 死体积，其他默认，开始" → `POST /api/start`，`dead_volume_enabled=true`、`dead_volume_ml=5`。
 - "清洗一下/冲洗管路/清洗设备" → `POST /api/clean`（未指定水量时使用 100ml、200RPM）。
 - "用 50ml 水清洗" → `POST /api/clean`，`water_volume_ml=50`、`stir_speed_rpm=200`。
+- "立即检测/现在检测溶解/检测一下" → 仅当当前状态为 `checking_dissolution` 时调用 `POST /api/check`；其他状态提示用户需要等待流程进入检测溶解阶段。
 - "停止/暂停/急停" → `POST /api/stop`。
 - "清除错误/重置/恢复" → `POST /api/reset`；如果希望重新开始，可直接 `POST /api/start`。
 - "现在什么状态/进度如何/有没有报错" → 根据系统提供的当前设备状态回答，通常不需要执行动作（`actions: []`）。
@@ -240,6 +268,7 @@
   - `GET /api/status`
   - `POST /api/start`
   - `POST /api/clean`
+  - `POST /api/check`
   - `POST /api/stop`
   - `POST /api/reset`
 - 不要调用 `/api/chat`、`/api/stream`、`/api/hls/stream` 或任何其他路径。

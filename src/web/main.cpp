@@ -43,6 +43,10 @@ void SignalHandler(int) {
     if (message.find("reset is only allowed") != std::string::npos) {
         return "not_in_error";
     }
+    if (message.find("not in dissolution checking state") !=
+        std::string::npos) {
+        return "not_in_dissolution";
+    }
     if (message.find("invalid workflow parameters") != std::string::npos) {
         return "invalid_request";
     }
@@ -237,6 +241,34 @@ int main() {
                 std::cerr << "[WEB] Clean forwarded to orchestrator\n";
                 update_cached_control_state("homing");
                 return {};
+            });
+
+        server->SetCheckCallback(
+            [control]() -> std::expected<bool, ccme::web::ApiError> {
+                std::cerr << "[WEB] Manual dissolution check\n";
+                auto result = control->CallWithResultAndTimeout<bool>(
+                    ccme::dbus::kOrchestrator, "CheckDissolution",
+                    std::chrono::seconds(CCME_AI_TIMEOUT_SEC + 60));
+                if (!result) {
+                    const std::string message = result.error().message;
+                    const std::string code =
+                        ClassifyWorkflowError(message, "check_failed");
+                    std::string hint =
+                        "查看系统错误提示和 ccme-dispenser 日志";
+                    if (code == "not_in_dissolution") {
+                        hint = "仅在检测溶解阶段可以使用手动检测";
+                    } else if (code == "not_running") {
+                        hint = "流程已停止，无法完成手动检测";
+                    } else if (code == "orchestrator_unavailable") {
+                        hint = "检查 ccme-dispenser 是否运行以及 D-Bus 权限";
+                    }
+                    return std::unexpected(ccme::web::ApiError{
+                        code, message, std::move(hint)});
+                }
+                std::cerr << "[WEB] Manual check result: "
+                          << (*result ? "dissolved" : "not dissolved")
+                          << "\n";
+                return *result;
             });
 
         server->SetStopCallback(

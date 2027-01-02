@@ -20,6 +20,8 @@ namespace {
             return "workflow is not running";
         case WorkflowError::kNotInError:
             return "workflow is running; reset is only allowed in error/idle";
+        case WorkflowError::kNotInDissolution:
+            return "workflow is not in dissolution checking state";
         case WorkflowError::kInvalidParams:
             return "invalid workflow parameters";
         case WorkflowError::kModuleUnavailable:
@@ -104,6 +106,19 @@ int main() {
                     if (!result) {
                         auto message =
                             std::string{"Workflow clean failed: "} +
+                            WorkflowErrorToString(result.error());
+                        ccme::dbus::ThrowError(ccme::dbus::kOrchestrator,
+                                               message);
+                    }
+                    return *result;
+                }),
+            sdbus::registerMethod("CheckDissolution").implementedAs(
+                [&workflow]() -> bool {
+                    std::cerr << "[ORCH] D-Bus: CheckDissolution\n";
+                    auto result = workflow->CheckDissolutionNow();
+                    if (!result) {
+                        auto message =
+                            std::string{"Workflow check failed: "} +
                             WorkflowErrorToString(result.error());
                         ccme::dbus::ThrowError(ccme::dbus::kOrchestrator,
                                                message);

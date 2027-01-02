@@ -564,6 +564,13 @@ header h1 {
 .btn-clean:hover:not(:disabled) { background: var(--gold-20); color: var(--gray-80); }
 .btn-clean:active:not(:disabled) { background: var(--gold-20); color: var(--gray-80); }
 
+.btn-check {
+    background: var(--blue-60);
+    color: var(--white);
+}
+.btn-check:hover:not(:disabled) { background: var(--blue); color: var(--white); }
+.btn-check:active:not(:disabled) { background: var(--blue); color: var(--white); }
+
 .btn-danger {
     background: var(--gray-30);
     color: var(--gray-60);

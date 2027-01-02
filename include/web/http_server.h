@@ -61,6 +61,8 @@ using ChatCallback = std::function<std::expected<std::string, ApiError>(
 
 using StopCallback = std::function<std::expected<void, ApiError>()>;
 using ResetCallback = std::function<std::expected<void, ApiError>()>;
+// Returns whether the solution is dissolved.
+using CheckCallback = std::function<std::expected<bool, ApiError>()>;
 
 struct ServerConfig {
     std::string listen_address{"0.0.0.0"};
@@ -89,6 +91,7 @@ public:
     void SetChatCallback(ChatCallback cb);
     void SetStopCallback(StopCallback cb);
     void SetResetCallback(ResetCallback cb);
+    void SetCheckCallback(CheckCallback cb);
 
     std::expected<bool, WebError> Start();
     std::expected<bool, WebError> Stop();

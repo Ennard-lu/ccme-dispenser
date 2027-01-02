@@ -100,7 +100,8 @@ constexpr int kInternalHttpTimeoutSec = 60;
     }
     if (method == "POST" &&
         (path == "/api/start" || path == "/api/clean" ||
-         path == "/api/stop" || path == "/api/reset")) {
+         path == "/api/check" || path == "/api/stop" ||
+         path == "/api/reset")) {
         return true;
     }
     return false;

@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>CCME Dispenser</title>
-    <link rel="stylesheet" href="style.css?v=chat1">
+    <link rel="stylesheet" href="style.css?v=check1">
 </head>
 <body>
     <div class="app">
@@ -121,6 +121,10 @@
                                     title="使用当前注水量和搅拌转速执行清洗：泵1抽去离子水 &rarr; 搅拌 &rarr; 泵2排至 1 号小瓶">
                                 清洗
                             </button>
+                            <button id="btn-check" class="btn btn-check" disabled
+                                    title="关闭搅拌，等待 10 秒后执行一次 AI 溶解检测，然后重新开启搅拌（仅在检测溶解阶段可用）">
+                                检测
+                            </button>
                             <button id="btn-stop" class="btn btn-danger" disabled>&#9724; 停止</button>
                         </div>
                         <div class="progress-info">
@@ -135,6 +139,10 @@
                             <div class="info-row">
                                 <span>视觉检测</span>
                                 <span class="info-value" id="ai-check-mode">启用</span>
+                            </div>
+                            <div class="info-row">
+                                <span>最近检测</span>
+                                <span class="info-value" id="check-result">—</span>
                             </div>
                         </div>
                     </div>
@@ -226,6 +234,6 @@
     </div>
 
     <script src="mpegts.min.js"></script>
-    <script src="app.js?v=chat1"></script>
+    <script src="app.js?v=check1"></script>
 </body>
 </html>

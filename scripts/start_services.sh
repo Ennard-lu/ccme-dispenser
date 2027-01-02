@@ -11,6 +11,9 @@ BIN_DIR="${HOME}/.local/bin"
 LOG_DIR="${HOME}/.log/ccme"
 export CCME_CONFIG_PATH="${HOME}/.config/ccme/ccme.json"
 
+# libFMC4030_2009_1.so is installed under <prefix>/lib/ccme-dispenser.
+export LD_LIBRARY_PATH="${HOME}/.local/lib/ccme-dispenser:${LD_LIBRARY_PATH:-}"
+
 mkdir -p "$LOG_DIR"
 
 echo "Starting CCME Dispenser services..."

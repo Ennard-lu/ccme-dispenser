@@ -10,7 +10,9 @@ const deadVolumeEnabled = document.getElementById('dead-volume-enabled');
 const deadVolumeInput = document.getElementById('dead-volume-input');
 const btnStart = document.getElementById('btn-start');
 const btnClean = document.getElementById('btn-clean');
+const btnCheck = document.getElementById('btn-check');
 const btnStop = document.getElementById('btn-stop');
+const checkResultEl = document.getElementById('check-result');
 const currentVialEl = document.getElementById('current-vial');
 const totalVialsEl = document.getElementById('total-vials');
 const currentStateEl = document.getElementById('current-state');
@@ -74,6 +76,7 @@ const STATE_MAP = {
 
 let pollTimer = null;
 let mpegtsPlayer = null;
+let checkingNow = false;
 
 // ── Left panel view switching ──
 
@@ -113,24 +116,28 @@ function setStatus(state) {
         statusTextEl.textContent = '空闲';
         btnStart.disabled = false;
         btnClean.disabled = false;
+        btnCheck.disabled = true;
         btnStop.disabled = true;
     } else if (state === 'complete') {
         statusEl.classList.add('status-complete');
         statusTextEl.textContent = '已完成';
         btnStart.disabled = false;
         btnClean.disabled = false;
+        btnCheck.disabled = true;
         btnStop.disabled = true;
     } else if (state === 'error') {
         statusEl.classList.add('status-error');
         statusTextEl.textContent = '错误';
         btnStart.disabled = false;
         btnClean.disabled = false;
+        btnCheck.disabled = true;
         btnStop.disabled = true;
     } else {
         statusEl.classList.add('status-running');
         statusTextEl.textContent = STATE_MAP[state] || state;
         btnStart.disabled = true;
         btnClean.disabled = true;
+        btnCheck.disabled = state !== 'checking_dissolution' || checkingNow;
         btnStop.disabled = false;
     }
 }
@@ -379,6 +386,7 @@ async function startWorkflow() {
         }
 
         clearError();
+        checkResultEl.textContent = '—';
         startPolling();
         fetchStatus();
     } catch (e) {
@@ -424,6 +432,7 @@ async function startCleaning() {
         }
 
         clearError();
+        checkResultEl.textContent = '—';
         startPolling();
         fetchStatus();
     } catch (e) {
@@ -433,9 +442,49 @@ async function startCleaning() {
     }
 }
 
+async function checkDissolutionNow() {
+    if (checkingNow) return;
+    checkingNow = true;
+    btnCheck.disabled = true;
+    const originalText = btnCheck.textContent;
+    btnCheck.textContent = '检测中...';
+    checkResultEl.textContent = '检测中...';
+
+    try {
+        const resp = await fetch(`${API_BASE}/check`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: '{}',
+        });
+        if (!resp.ok) {
+            const err = await readApiError(resp);
+            checkResultEl.textContent = '失败';
+            showError(err);
+            return;
+        }
+        const data = await resp.json();
+        const dissolved = !!data.dissolved;
+        checkResultEl.textContent = dissolved ? '已溶解' : '未溶解';
+        alert(dissolved ? '检测结果：已完全溶解' : '检测结果：尚未完全溶解');
+    } catch (e) {
+        console.error('Check failed:', e);
+        checkResultEl.textContent = '失败';
+        showError(makeClientError(
+            'web_unavailable', '无法连接后端服务', '检查 ccme-web、nginx 和网络连接'));
+    } finally {
+        checkingNow = false;
+        btnCheck.textContent = originalText;
+        fetchStatus();
+    }
+}
+
 async function stopWorkflow() {
     try {
-        const resp = await fetch(`${API_BASE}/stop`, { method: 'POST' });
+        const resp = await fetch(`${API_BASE}/stop`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: '{}',
+        });
         if (!resp.ok) {
             showError(await readApiError(resp));
             return;
@@ -451,7 +500,11 @@ async function stopWorkflow() {
 async function resetWorkflow() {
     btnReset.disabled = true;
     try {
-        const resp = await fetch(`${API_BASE}/reset`, { method: 'POST' });
+        const resp = await fetch(`${API_BASE}/reset`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: '{}',
+        });
         if (!resp.ok) {
             showError(await readApiError(resp));
             return;
@@ -777,6 +830,7 @@ chatInputEl.addEventListener('keydown', (e) => {
 
 btnStart.addEventListener('click', startWorkflow);
 btnClean.addEventListener('click', startCleaning);
+btnCheck.addEventListener('click', checkDissolutionNow);
 btnStop.addEventListener('click', stopWorkflow);
 btnReset.addEventListener('click', resetWorkflow);
 deadVolumeEnabled.addEventListener('change', () => {

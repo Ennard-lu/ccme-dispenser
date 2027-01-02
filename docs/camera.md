@@ -62,13 +62,30 @@ MPEG-TS 流；MJPEG 回退接口 `/api/stream` 优先读取 7778 的原始 H.264
 
 `ccme-camera` 不再在本机执行霍夫圆检测和逻辑回归。每次检测时，它会从视频流中截取若干帧，缩放后编码为 JPEG，通过 **OpenAI 兼容的 Chat Completions 视觉接口**发送给云端模型，由模型返回结构化的溶解判断。
 
+### 检测周期与搅拌控制
+
+溶解检测阶段默认按 **每 3 分钟**（`CCME_DISSOLUTION_CHECK_INTERVAL_SEC=180`）执行一次：
+
+1. 保持加热，搅拌继续运行 3 分钟
+2. 暂停搅拌，等待 10 秒让液体静止
+3. 调用一次 AI 溶解检测
+4. 若未完全溶解，重新启动搅拌，等待下一个 3 分钟周期
+5. 若已完全溶解，停止加热和搅拌并进入分装
+
+前端「检测」按钮也可在检测溶解阶段手动触发一次相同流程：强制关闭搅拌，等待 10 秒后执行一次 AI 检测，然后再开启搅拌。检测结果会显示在界面并弹出提示。
+
+等待期间支持随时停止流程（`/api/stop`），整体仍受 `CCME_DISSOLUTION_TIMEOUT_SEC` 超时限制。运行时可通过环境变量覆盖检测周期，例如调试时设为 10 秒：
+
+```bash
+export CCME_DISSOLUTION_CHECK_INTERVAL_SEC="10"
+```
+
 ### 配置选项（CMake）
 
 | 选项 | 默认值 | 说明 |
 | --- | --- | --- |
 | `CCME_CAMERA_STREAM_URL` | `tcp://127.0.0.1:7778` | GStreamer 原始 H.264 流地址（仅用于 `ccme-camera` 截帧） |
 | `CCME_WEB_MPEGTS_URL` | `tcp://127.0.0.1:7777` | 网页 MSE 代理使用的 MPEG-TS 流地址；MJPEG 回退时也会尝试 |
-| `CCME_CAMERA_CHECK_INTERVAL_MS` | `1000` | 编排器轮询 `CheckDissolution` 的间隔（毫秒） |
 | `CCME_AI_API_URL` | `https://api.deepseek.com/chat/completions` | OpenAI 兼容接口地址，也可写 `https://api.deepseek.com` 或 `/v1` |
 | `CCME_AI_API_KEY` | 空 | API 密钥；建议改用环境变量，也支持 `DEEPSEEK_API_KEY` / `ARK_API_KEY` |
 | `CCME_AI_MODEL` | `deepseek-flash` | 支持图像输入的模型名；`deepseek-flash` 当前对应 DeepSeek-V4.1-Flash-1214 |
@@ -80,6 +97,7 @@ MPEG-TS 流；MJPEG 回退接口 `/api/stream` 优先读取 7778 的原始 H.264
 | `CCME_AI_PROMPT` | 空 | 追加到提示词文件内容后的额外要求（可选） |
 | `CCME_AI_DISABLE_THINKING` | `ON` | 发送 `thinking.type=disabled`，推荐用于 DeepSeek V4.1 Flash / Doubao 以降低延迟 |
 | `CCME_DISSOLUTION_TIMEOUT_SEC` | `3600` | 工作流等待溶解完成的最长时间（秒），`0` 表示不超时 |
+| `CCME_DISSOLUTION_CHECK_INTERVAL_SEC` | `180` | 溶解检测周期（秒）；每次检测前暂停搅拌，检测后若未溶解则继续搅拌 |
 
 ### 环境变量（运行时覆盖）
 

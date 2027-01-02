@@ -28,6 +28,7 @@ enum class WorkflowError {
     kAlreadyRunning,
     kNotRunning,
     kNotInError,
+    kNotInDissolution,
     kInvalidParams,
     kModuleUnavailable,
     kDispenseFailed,
@@ -82,6 +83,10 @@ public:
     //   3. Platform moves to vial slot 1 and pump2 empties the liquid into it
     std::expected<bool, WorkflowError> Clean(double water_volume_ml,
                                              int stir_speed_rpm);
+    // Manual dissolution check: only valid while checking_dissolution.
+    // Stops stirring, waits 10 seconds for the liquid to settle, performs one
+    // AI check, then resumes stirring. Returns whether it dissolved.
+    std::expected<bool, WorkflowError> CheckDissolutionNow();
     std::expected<bool, WorkflowError> Stop();
     // Stop the machine if needed, clear the latched error and return to idle.
     // Only valid when idle (clears a stale error) or in the error/complete state.

@@ -20,8 +20,8 @@ namespace ccme::orchestrator {
 
 namespace {
 
-constexpr int kDissolutionPollMs = CCME_CAMERA_CHECK_INTERVAL_MS;
 constexpr int kMaxConsecutiveCheckFailures = 5;
+constexpr int kStirrerSettleMs = 10000;
 constexpr int kConnectAttempts = 3;
 constexpr int kConnectRetryDelayMs = 500;
 constexpr auto kFmcHomeTimeout = std::chrono::seconds(220);
@@ -44,6 +44,19 @@ using DbusBool = std::expected<bool, dbus::Error>;
                    });
     return text == "y" || text == "yes" || text == "1" || text == "true" ||
            text == "on";
+}
+
+[[nodiscard]] int EnvPositiveInt(const char* name, int fallback) {
+    const char* value = std::getenv(name);
+    if (value == nullptr || *value == '\0') {
+        return fallback;
+    }
+    char* end = nullptr;
+    const long parsed = std::strtol(value, &end, 10);
+    if (end == value || parsed <= 0) {
+        return fallback;
+    }
+    return static_cast<int>(parsed);
 }
 
 [[nodiscard]] std::int64_t NowMs() {
@@ -156,18 +169,29 @@ struct Workflow::Impl {
     std::atomic<int> current_vial{0};
     int total_vials{0};
     std::atomic<bool> stop_requested{false};
+    std::atomic<bool> dissolution_passed{false};
     std::thread workflow_thread;
     DbusProxy dbus;
+    // Serializes periodic and manual dissolution checks so the stirrer is
+    // never toggled concurrently.
+    std::mutex check_mutex;
 
     mutable std::mutex error_mutex;
     std::optional<WorkflowErrorInfo> last_error;
     bool skip_ai_check{false};
+    int dissolution_check_interval_sec{CCME_DISSOLUTION_CHECK_INTERVAL_SEC};
 
     Impl() {
         const auto config = ccme::config::LoadConfig();
         total_vials = config.vial_matrix.total_vials();
 
         skip_ai_check = EnvFlag("CCME_SKIP_AI_CHECK");
+        dissolution_check_interval_sec = EnvPositiveInt(
+            "CCME_DISSOLUTION_CHECK_INTERVAL_SEC",
+            CCME_DISSOLUTION_CHECK_INTERVAL_SEC);
+        std::cerr << "[ORCH] Dissolution check interval: "
+                  << dissolution_check_interval_sec << "s (stirrer is paused "
+                  << "for each AI check)\n";
         if (skip_ai_check) {
             std::cerr << "[ORCH] WARNING: CCME_SKIP_AI_CHECK is enabled; "
                          "AI dissolution detection will be skipped and the "
@@ -214,6 +238,112 @@ struct Workflow::Impl {
             remaining -= slice;
         }
         return !stop_requested.load(std::memory_order_relaxed);
+    }
+
+    enum class WaitResult { kDone, kStopped, kTimedOut };
+
+    // Sleep for the check interval while remaining responsive to stop requests
+    // and the overall dissolution timeout.
+    WaitResult WaitForCheckInterval(
+        int milliseconds,
+        std::chrono::steady_clock::time_point deadline) {
+        constexpr int kSliceMs = 100;
+        int remaining = milliseconds;
+        while (remaining > 0) {
+            if (stop_requested.load(std::memory_order_relaxed)) {
+                return WaitResult::kStopped;
+            }
+            const auto now = std::chrono::steady_clock::now();
+            if (deadline != std::chrono::steady_clock::time_point::max() &&
+                now >= deadline) {
+                return WaitResult::kTimedOut;
+            }
+            int slice = std::min(remaining, kSliceMs);
+            if (deadline != std::chrono::steady_clock::time_point::max()) {
+                const auto to_deadline =
+                    std::chrono::duration_cast<std::chrono::milliseconds>(
+                        deadline - now)
+                        .count();
+                if (to_deadline <= 0) {
+                    return WaitResult::kTimedOut;
+                }
+                slice = std::min(slice, static_cast<int>(to_deadline));
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(slice));
+            remaining -= slice;
+        }
+        if (stop_requested.load(std::memory_order_relaxed)) {
+            return WaitResult::kStopped;
+        }
+        if (deadline != std::chrono::steady_clock::time_point::max() &&
+            std::chrono::steady_clock::now() >= deadline) {
+            return WaitResult::kTimedOut;
+        }
+        return WaitResult::kDone;
+    }
+
+    struct CheckOutcome {
+        bool stopped{false};
+        bool check_ok{false};
+        bool dissolved{false};
+        bool restart_failed{false};
+        std::string error;
+        std::string restart_error;
+    };
+
+    // Pauses stirring, waits kStirrerSettleMs for the liquid to settle, runs
+    // one AI check, then restarts stirring if still checking.
+    // Caller must hold check_mutex.
+    CheckOutcome PerformPausedCheck(bool restart_even_if_dissolved) {
+        CheckOutcome outcome;
+
+        std::cerr << "[ORCH] Pausing stirrer for AI dissolution check\n";
+        if (auto stop_result = dbus.StirrerStop(); !stop_result) {
+            std::cerr << "[ORCH] Warning: StopStir before AI check failed: "
+                      << stop_result.error().message << "\n";
+        }
+        if (stop_requested.load(std::memory_order_relaxed)) {
+            outcome.stopped = true;
+            return outcome;
+        }
+
+        std::cerr << "[ORCH] Waiting " << (kStirrerSettleMs / 1000)
+                  << "s for liquid to settle before AI check\n";
+        if (!SleepUnlessStopped(kStirrerSettleMs)) {
+            outcome.stopped = true;
+            return outcome;
+        }
+
+        auto result = dbus.CheckDissolution();
+        if (!result) {
+            outcome.error = result.error().message;
+            std::cerr << "[ORCH] CheckDissolution failed: " << outcome.error
+                      << "\n";
+        } else {
+            outcome.check_ok = true;
+            outcome.dissolved = *result;
+        }
+
+        if (stop_requested.load(std::memory_order_relaxed)) {
+            outcome.stopped = true;
+            return outcome;
+        }
+
+        const bool still_checking =
+            state.load(std::memory_order_relaxed) ==
+            WorkflowState::kCheckingDissolution;
+        if (still_checking &&
+            (restart_even_if_dissolved || !outcome.dissolved)) {
+            std::cerr << "[ORCH] Resuming stirrer after AI check\n";
+            if (auto start_result = dbus.StirrerStart(stir_speed_rpm);
+                !start_result) {
+                outcome.restart_failed = true;
+                outcome.restart_error = start_result.error().message;
+                std::cerr << "[ORCH] Stirrer restart failed: "
+                          << outcome.restart_error << "\n";
+            }
+        }
+        return outcome;
     }
 
     void StopDevices() {
@@ -473,20 +603,47 @@ struct Workflow::Impl {
             std::string last_check_error;
             int consecutive_failures = 0;
             const auto check_started = std::chrono::steady_clock::now();
+            const auto deadline =
+                CCME_DISSOLUTION_TIMEOUT_SEC > 0
+                    ? check_started +
+                          std::chrono::seconds(CCME_DISSOLUTION_TIMEOUT_SEC)
+                    : std::chrono::steady_clock::time_point::max();
+            const int interval_sec = std::max(1, dissolution_check_interval_sec);
+            const int interval_ms = interval_sec * 1000;
 
             while (!stop_requested.load(std::memory_order_relaxed)) {
-                if (CCME_DISSOLUTION_TIMEOUT_SEC > 0 &&
-                    std::chrono::steady_clock::now() - check_started >=
-                        std::chrono::seconds(CCME_DISSOLUTION_TIMEOUT_SEC)) {
+                std::cerr << "[ORCH] Waiting " << interval_sec
+                          << "s before next AI dissolution check\n";
+                const auto wait_result =
+                    WaitForCheckInterval(interval_ms, deadline);
+                if (wait_result == WaitResult::kStopped) {
+                    break;
+                }
+                if (wait_result == WaitResult::kTimedOut) {
                     timed_out = true;
                     break;
                 }
 
-                auto result = dbus.CheckDissolution();
-                if (!result) {
-                    last_check_error = result.error().message;
-                    std::cerr << "[ORCH] CheckDissolution failed: "
-                              << last_check_error << "\n";
+                std::lock_guard<std::mutex> check_lock(check_mutex);
+                if (stop_requested.load(std::memory_order_relaxed)) {
+                    break;
+                }
+
+                // Pause stirring, wait for the liquid to settle, then take
+                // one AI check.
+                auto outcome = PerformPausedCheck(false);
+                if (outcome.stopped) {
+                    break;
+                }
+                if (outcome.restart_failed) {
+                    dbus.CameraDisconnect();
+                    Fail("stirrer_start_failed",
+                         "搅拌重启失败: " + outcome.restart_error,
+                         "检查磁力搅拌器串口连接和转子", "stirrer");
+                    return;
+                }
+                if (!outcome.check_ok) {
+                    last_check_error = outcome.error;
                     if (++consecutive_failures >=
                         kMaxConsecutiveCheckFailures) {
                         check_failed = true;
@@ -494,14 +651,12 @@ struct Workflow::Impl {
                     }
                 } else {
                     consecutive_failures = 0;
-                    if (*result) {
+                    if (outcome.dissolved) {
+                        dissolution_passed.store(true,
+                                                 std::memory_order_relaxed);
                         dissolved = true;
                         break;
                     }
-                }
-
-                if (!SleepUnlessStopped(kDissolutionPollMs)) {
-                    break;
                 }
             }
 
@@ -657,6 +812,7 @@ std::expected<bool, WorkflowError> Workflow::Start(
     impl_->dead_volume_ml = dead_volume_ml;
     impl_->current_vial.store(0, std::memory_order_relaxed);
     impl_->stop_requested.store(false, std::memory_order_relaxed);
+    impl_->dissolution_passed.store(false, std::memory_order_relaxed);
     impl_->ClearErrorInfo();
     impl_->state.store(WorkflowState::kHoming, std::memory_order_relaxed);
 
@@ -691,6 +847,7 @@ std::expected<bool, WorkflowError> Workflow::Clean(double water_volume_ml,
 
     impl_->current_vial.store(0, std::memory_order_relaxed);
     impl_->stop_requested.store(false, std::memory_order_relaxed);
+    impl_->dissolution_passed.store(false, std::memory_order_relaxed);
     impl_->ClearErrorInfo();
     impl_->state.store(WorkflowState::kHoming, std::memory_order_relaxed);
 
@@ -699,6 +856,43 @@ std::expected<bool, WorkflowError> Workflow::Clean(double water_volume_ml,
         impl_->RunClean(water_volume_ml, stir_speed_rpm);
     });
     return true;
+}
+
+std::expected<bool, WorkflowError> Workflow::CheckDissolutionNow() {
+    if (impl_->state.load(std::memory_order_relaxed) !=
+            WorkflowState::kCheckingDissolution ||
+        impl_->dissolution_passed.load(std::memory_order_relaxed)) {
+        std::cerr << "[ORCH] Manual check rejected: state="
+                  << GetStateString() << "\n";
+        return std::unexpected(WorkflowError::kNotInDissolution);
+    }
+
+    std::lock_guard<std::mutex> check_lock(impl_->check_mutex);
+    if (impl_->state.load(std::memory_order_relaxed) !=
+            WorkflowState::kCheckingDissolution ||
+        impl_->stop_requested.load(std::memory_order_relaxed) ||
+        impl_->dissolution_passed.load(std::memory_order_relaxed)) {
+        return std::unexpected(WorkflowError::kNotInDissolution);
+    }
+
+    std::cerr << "[ORCH] Manual dissolution check requested\n";
+    auto outcome = impl_->PerformPausedCheck(true);
+    if (outcome.stopped) {
+        return std::unexpected(WorkflowError::kNotRunning);
+    }
+    if (outcome.restart_failed) {
+        std::cerr << "[ORCH] Manual check stirrer restart failed: "
+                  << outcome.restart_error << "\n";
+        return std::unexpected(WorkflowError::kModuleUnavailable);
+    }
+    if (!outcome.check_ok) {
+        std::cerr << "[ORCH] Manual check failed: " << outcome.error << "\n";
+        return std::unexpected(WorkflowError::kDissolutionFailed);
+    }
+
+    std::cerr << "[ORCH] Manual check result: "
+              << (outcome.dissolved ? "dissolved" : "not dissolved") << "\n";
+    return outcome.dissolved;
 }
 
 std::expected<bool, WorkflowError> Workflow::Stop() {
