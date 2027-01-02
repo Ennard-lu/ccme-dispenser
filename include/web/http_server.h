@@ -6,6 +6,7 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace ccme::web {
 
@@ -43,6 +44,21 @@ struct CleanParams {
 
 using CleanCallback =
     std::function<std::expected<void, ApiError>(const CleanParams& params)>;
+
+struct ChatTurn {
+    std::string role;     // "user" or "assistant"
+    std::string content;
+};
+
+struct ChatParams {
+    std::string message;
+    std::vector<ChatTurn> history;
+};
+
+// Returns a JSON string with the assistant reply and executed API actions.
+using ChatCallback = std::function<std::expected<std::string, ApiError>(
+    const ChatParams& params)>;
+
 using StopCallback = std::function<std::expected<void, ApiError>()>;
 using ResetCallback = std::function<std::expected<void, ApiError>()>;
 
@@ -70,6 +86,7 @@ public:
     void SetStatusCallback(StatusCallback cb);
     void SetStartCallback(StartCallback cb);
     void SetCleanCallback(CleanCallback cb);
+    void SetChatCallback(ChatCallback cb);
     void SetStopCallback(StopCallback cb);
     void SetResetCallback(ResetCallback cb);
 

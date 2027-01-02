@@ -8,6 +8,7 @@
 #include <chrono>
 #include <cerrno>
 #include <cstdint>
+#include <stdexcept>
 #include <vector>
 
 #include <sys/socket.h>
@@ -39,6 +40,13 @@ namespace {
     if (error.code == "invalid_request") {
         return 400;
     }
+    if (error.code == "chat_not_configured") {
+        return 503;
+    }
+    if (error.code == "chat_ai_failed" ||
+        error.code == "chat_ai_invalid_response") {
+        return 502;
+    }
     return 500;
 }
 
@@ -64,6 +72,7 @@ struct HttpServer::Impl {
     StatusCallback status_cb;
     StartCallback start_cb;
     CleanCallback clean_cb;
+    ChatCallback chat_cb;
     StopCallback stop_cb;
     ResetCallback reset_cb;
     std::unique_ptr<httplib::Server> svr;
@@ -94,6 +103,10 @@ void HttpServer::SetStartCallback(StartCallback cb) {
 
 void HttpServer::SetCleanCallback(CleanCallback cb) {
     impl_->clean_cb = std::move(cb);
+}
+
+void HttpServer::SetChatCallback(ChatCallback cb) {
+    impl_->chat_cb = std::move(cb);
 }
 
 void HttpServer::SetStopCallback(StopCallback cb) {
@@ -236,6 +249,62 @@ std::expected<bool, WebError> HttpServer::Start() {
         std::cerr << "[WEB] Clean ok\n";
         res.status = 200;
         res.set_content(R"({"success":true})", "application/json");
+    });
+
+    impl_->svr->Post("/api/chat", [this](const httplib::Request& req,
+                                          httplib::Response& res) {
+        ChatParams params;
+        try {
+            auto body = nlohmann::json::parse(req.body);
+            if (!body.is_object() || !body.contains("message") ||
+                !body["message"].is_string()) {
+                throw std::invalid_argument("message 字段必须是字符串");
+            }
+            params.message = body["message"].get<std::string>();
+            if (body.contains("history")) {
+                if (!body["history"].is_array()) {
+                    throw std::invalid_argument("history 字段必须是数组");
+                }
+                for (const auto& item : body["history"]) {
+                    if (!item.is_object() || !item.contains("role") ||
+                        !item["role"].is_string() ||
+                        !item.contains("content") ||
+                        !item["content"].is_string()) {
+                        throw std::invalid_argument(
+                            "history 元素必须包含字符串 role 和 content");
+                    }
+                    params.history.push_back(ChatTurn{
+                        item["role"].get<std::string>(),
+                        item["content"].get<std::string>()});
+                }
+            }
+        } catch (const std::exception& e) {
+            SetJsonError(res, ApiError{
+                "invalid_request",
+                std::string{"聊天请求解析失败: "} + e.what(),
+                "检查 message / history 字段格式",
+            });
+            return;
+        }
+
+        std::cerr << "[WEB] POST /api/chat message_len="
+                  << params.message.size()
+                  << " history=" << params.history.size() << "\n";
+
+        if (!impl_->chat_cb) {
+            SetJsonError(res, ApiError{
+                "service_unavailable", "聊天回调未注册", "检查 ccme-web 配置"});
+            return;
+        }
+
+        auto result = impl_->chat_cb(params);
+        if (!result) {
+            SetJsonError(res, result.error());
+            return;
+        }
+
+        res.status = 200;
+        res.set_content(*result, "application/json");
     });
 
     impl_->svr->Post("/api/stop", [this](const httplib::Request&,

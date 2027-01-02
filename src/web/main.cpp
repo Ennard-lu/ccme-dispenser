@@ -1,4 +1,5 @@
 #include "web/http_server.h"
+#include "chat_service.h"
 #include "config/ccme_config.h"
 #include "dbus/ccme_dbus.h"
 
@@ -120,6 +121,38 @@ int main() {
         config.camera_url = CCME_CAMERA_STREAM_URL;
 
         auto server = std::make_unique<ccme::web::HttpServer>(config);
+
+        std::string chat_host = config.listen_address;
+        if (chat_host.empty() || chat_host == "0.0.0.0" ||
+            chat_host == "::") {
+            chat_host = "127.0.0.1";
+        }
+        const std::string chat_base_url =
+            "http://" + chat_host + ":" + std::to_string(config.port);
+
+        auto chat_config = ccme::web::LoadChatConfig();
+        std::string chat_doc_source;
+        std::string chat_doc = ccme::web::LoadApiDocPrompt(chat_doc_source);
+        const std::size_t chat_doc_bytes = chat_doc.size();
+        std::cerr << "[WEB] Chat model=" << chat_config.model
+                  << " api=" << chat_config.api_url
+                  << " key="
+                  << (chat_config.api_key.empty() ? "not set" : "set")
+                  << " doc="
+                  << (chat_doc_source.empty() ? "missing" : chat_doc_source)
+                  << " doc_bytes=" << chat_doc_bytes << "\n";
+        if (chat_doc.empty()) {
+            std::cerr << "[WEB] Warning: chat API doc not found; create "
+                         "~/.config/ccme/api_for_llm.md or set "
+                         "CCME_CHAT_PROMPT_FILE\n";
+        }
+        auto chat_service = std::make_shared<ccme::web::ChatService>(
+            std::move(chat_config), std::move(chat_doc), chat_base_url);
+
+        server->SetChatCallback(
+            [chat_service](const ccme::web::ChatParams& params) {
+                return chat_service->Handle(params);
+            });
 
         const auto update_cached_control_state = [&](const char* state) {
             std::lock_guard<std::mutex> lock(status_mutex);

@@ -1,5 +1,6 @@
 add_executable(ccme-web
     http_server.cpp
+    chat_service.cpp
     main.cpp
 )
 
@@ -9,6 +10,7 @@ target_include_directories(ccme-web PRIVATE
 
 target_link_libraries(ccme-web PRIVATE
     SDBusCpp::sdbus-c++
+    ccme-ai
     ccme-config
     nlohmann_json::nlohmann_json
     httplib::httplib

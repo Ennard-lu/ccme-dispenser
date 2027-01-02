@@ -247,6 +247,13 @@ install(FILES ${CMAKE_SOURCE_DIR}/config/ai_prompt.txt
     COMPONENT backend
 )
 
+# Detailed local HTTP API description used as the system prompt for the
+# natural-language chat assistant.
+install(FILES ${CMAKE_SOURCE_DIR}/docs/api_for_llm.md
+    DESTINATION ${CMAKE_INSTALL_SYSCONFDIR}/ccme
+    COMPONENT backend
+)
+
 # ── frontend component ────────────────────────
 install(DIRECTORY ${CMAKE_SOURCE_DIR}/frontend/
     DESTINATION ${CCME_INSTALL_FRONTEND_DIR}

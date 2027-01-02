@@ -26,6 +26,10 @@ const errorMessageEl = document.getElementById('error-message');
 const errorHintEl = document.getElementById('error-hint');
 const errorTimeEl = document.getElementById('error-time');
 const btnReset = document.getElementById('btn-reset');
+const chatMessagesEl = document.getElementById('chat-messages');
+const chatInputEl = document.getElementById('chat-input');
+const chatSendBtn = document.getElementById('chat-send');
+const chatClearBtn = document.getElementById('chat-clear');
 
 const ERROR_TITLES = {
     ai_not_configured: '视觉模型未配置',
@@ -640,6 +644,135 @@ videoMse.addEventListener('playing', () => {
     hideVideoOverlay();
 });
 
+// ── Chat assistant ──
+
+const CHAT_WELCOME =
+    '你好，我是设备语言助手。你可以直接描述需求，例如：\n' +
+    '• 「用 100ml 水、50℃、200RPM 配制并分装，每瓶 10ml」\n' +
+    '• 「启用 5ml 死体积，其余默认，开始分装」\n' +
+    '• 「清洗一下设备」\n' +
+    '• 「现在是什么状态？有没有报错？」\n' +
+    '• 「停止流程」或「清除错误」';
+
+let chatHistory = [];
+let chatSending = false;
+
+function appendChatMessage(role, text, actions) {
+    const msg = document.createElement('div');
+    msg.className = `chat-msg ${role}`;
+
+    const textEl = document.createElement('div');
+    textEl.className = 'chat-msg-text';
+    textEl.textContent = text;
+    msg.appendChild(textEl);
+
+    if (actions && actions.length > 0) {
+        const actionsEl = document.createElement('div');
+        actionsEl.className = 'chat-actions';
+        for (const action of actions) {
+            const line = document.createElement('div');
+            line.className = 'chat-action ' + (action.ok ? 'ok' : 'fail');
+            let desc = `${action.ok ? '✓' : '✗'} ${action.method || '?'} ${action.path || '?'}`;
+            if (action.status) {
+                desc += ` → HTTP ${action.status}`;
+            }
+            if (action.error) {
+                desc += ` (${action.error})`;
+            } else if (!action.ok && action.response &&
+                       action.response.error) {
+                const err = action.response.error;
+                desc += ` (${err.message || err.code || '失败'})`;
+            }
+            line.textContent = desc;
+            actionsEl.appendChild(line);
+        }
+        msg.appendChild(actionsEl);
+    }
+
+    chatMessagesEl.appendChild(msg);
+    chatMessagesEl.scrollTop = chatMessagesEl.scrollHeight;
+    return msg;
+}
+
+function initChat() {
+    chatMessagesEl.innerHTML = '';
+    chatHistory = [];
+    appendChatMessage('assistant', CHAT_WELCOME, null);
+}
+
+async function sendChatMessage() {
+    if (chatSending) return;
+    const message = chatInputEl.value.trim();
+    if (!message) return;
+
+    chatInputEl.value = '';
+    appendChatMessage('user', message, null);
+
+    const history = chatHistory.slice(-20);
+    chatSending = true;
+    chatSendBtn.disabled = true;
+
+    const loading = appendChatMessage('assistant', '正在思考...', null);
+    loading.classList.add('loading');
+
+    try {
+        const resp = await fetch(`${API_BASE}/chat`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ message, history }),
+        });
+
+        loading.remove();
+        if (!resp.ok) {
+            const err = await readApiError(resp);
+            let text = `请求失败：${err.message || '未知错误'}`;
+            if (err.hint) text += `\n建议：${err.hint}`;
+            appendChatMessage('assistant', text, null);
+            return;
+        }
+
+        const data = await resp.json();
+        const reply = data.reply || '（无回复）';
+        const actions = Array.isArray(data.actions) ? data.actions : [];
+        appendChatMessage('assistant', reply, actions);
+
+        let historyContent = reply;
+        if (actions.length > 0) {
+            historyContent += '\n[已执行 API: ' +
+                actions.map(a => `${a.method} ${a.path} -> ${a.status}`).join('; ') +
+                ']';
+        }
+        chatHistory.push({ role: 'user', content: message });
+        chatHistory.push({ role: 'assistant', content: historyContent });
+        if (chatHistory.length > 20) {
+            chatHistory = chatHistory.slice(-20);
+        }
+
+        fetchStatus();
+    } catch (e) {
+        loading.remove();
+        console.error('Chat failed:', e);
+        appendChatMessage('assistant',
+            '无法连接后端服务，请检查 ccme-web、nginx 和网络连接。', null);
+    } finally {
+        chatSending = false;
+        chatSendBtn.disabled = false;
+        chatInputEl.focus();
+    }
+}
+
+chatSendBtn.addEventListener('click', sendChatMessage);
+chatClearBtn.addEventListener('click', () => {
+    initChat();
+    chatInputEl.focus();
+});
+chatInputEl.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        sendChatMessage();
+    }
+});
+
 // ── Init ──
 
 btnStart.addEventListener('click', startWorkflow);
@@ -652,6 +785,7 @@ deadVolumeEnabled.addEventListener('change', () => {
     }
 });
 
+initChat();
 fetchStatus();
 updateVialGrid(36, 0, 'idle');
 startPolling();

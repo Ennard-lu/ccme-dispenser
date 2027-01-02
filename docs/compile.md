@@ -54,4 +54,5 @@ export DEEPSEEK_API_KEY="<DeepSeek API Key>"
 ```
 
 完整选项说明见 [camera.md](camera.md)，D-Bus 接口说明见 [dbus.md](dbus.md)，
-Web API 与错误恢复说明见 [web.md](web.md)，样品瓶矩阵配置见 [config.md](config.md)。
+Web API 与错误恢复说明见 [web.md](web.md)，样品瓶矩阵配置见 [config.md](config.md)，
+语言助手使用的本地 HTTP API 描述见 [api_for_llm.md](api_for_llm.md)。

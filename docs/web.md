@@ -117,6 +117,54 @@
 
 该接口会调用编排器的 D-Bus `ClearError`，停止加热、搅拌和泵，并断开摄像头。
 
+### `POST /api/chat`
+
+自然语言对话接口。前端「语言助手」视图把用户消息和最近对话历史发送到该接口；后端使用与视觉识别相同的模型，并加载 `docs/api_for_llm.md`（安装后为 `etc/ccme/api_for_llm.md`）作为系统提示词，让模型把自然语言需求翻译成等价的 HTTP API 调用并执行。
+
+请求体：
+
+```json
+{
+  "message": "用 100ml 水、50度、200RPM 配制并分装，每瓶 10ml",
+  "history": [
+    { "role": "user", "content": "..." },
+    { "role": "assistant", "content": "..." }
+  ]
+}
+```
+
+说明：
+
+- `message`：必填字符串
+- `history`：可选，最多只使用最近 20 条，角色只能是 `user` / `assistant`
+- 后端会在系统提示词之后注入当前 `/api/status` 快照，供模型回答状态问题
+
+成功响应：
+
+```json
+{
+  "success": true,
+  "reply": "已按 100ml 水、50°C、200RPM 启动配制，并每瓶分装 10ml。",
+  "actions": [
+    {
+      "method": "POST",
+      "path": "/api/start",
+      "body": { "volume_ml": 100, "stir_speed_rpm": 200, "heat_temp_c": 50, "dispense_volume_ml": 10 },
+      "status": 200,
+      "ok": true,
+      "response": { "success": true }
+    }
+  ],
+  "action_errors": false
+}
+```
+
+- 模型只能调用白名单接口：`GET /api/status`、`POST /api/start`、`POST /api/clean`、`POST /api/stop`、`POST /api/reset`
+- 后端通过本机 `http://127.0.0.1:<port>` 真实执行这些 API 调用
+- 单个动作失败不会使聊天请求失败，结果会逐条返回，`action_errors` 标记是否存在失败
+- `400`：请求格式错误；`502`：模型返回无法解析或调用失败；`503`：模型未配置或 API 文档缺失
+- API 文档路径可通过 `CCME_CHAT_PROMPT_FILE` 环境变量覆盖；默认查找 `~/.config/ccme/api_for_llm.md`、`/etc/ccme/api_for_llm.md` 等路径
+
 ## 浏览器断连与恢复
 
 - 关闭浏览器不会停止 `ccme-dispenser` 中的工作流；控制流程运行在独立进程，不依赖浏览器连接。

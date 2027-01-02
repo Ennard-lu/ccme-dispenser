@@ -1,5 +1,6 @@
 add_library(ccme-ai STATIC
     vision_client.cpp
+    chat_client.cpp
 )
 
 target_include_directories(ccme-ai PUBLIC

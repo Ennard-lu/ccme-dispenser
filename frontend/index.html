@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>CCME Dispenser</title>
-    <link rel="stylesheet" href="style.css?v=clean1">
+    <link rel="stylesheet" href="style.css?v=chat1">
 </head>
 <body>
     <div class="app">
@@ -36,6 +36,7 @@
                 <div class="left-header">
                     <button class="view-btn active" data-view="monitor">视频监控</button>
                     <button class="view-btn" data-view="vials">样品矩阵</button>
+                    <button class="view-btn" data-view="chat">语言助手</button>
                 </div>
                 <div class="left-content">
                     <div class="left-view active" id="view-monitor">
@@ -54,6 +55,17 @@
                                 <span class="legend-item"><span class="legend-dot legend-empty"></span> 待填充</span>
                                 <span class="legend-item"><span class="legend-dot legend-filled"></span> 已填充</span>
                                 <span class="legend-item"><span class="legend-dot legend-current"></span> 当前</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="left-view" id="view-chat">
+                        <div class="chat-panel">
+                            <div id="chat-messages" class="chat-messages"></div>
+                            <div class="chat-input-bar">
+                                <textarea id="chat-input" rows="2"
+                                          placeholder="用自然语言描述你的需求，例如：用 100ml 水、50℃、200RPM 配制并分装，每瓶 10ml"></textarea>
+                                <button id="chat-send" class="btn btn-primary chat-action-btn">发送</button>
+                                <button id="chat-clear" class="btn btn-danger chat-action-btn" title="清空对话">清空</button>
                             </div>
                         </div>
                     </div>
@@ -214,6 +226,6 @@
     </div>
 
     <script src="mpegts.min.js"></script>
-    <script src="app.js?v=clean1"></script>
+    <script src="app.js?v=chat1"></script>
 </body>
 </html>
