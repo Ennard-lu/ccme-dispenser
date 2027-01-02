@@ -240,10 +240,10 @@ struct Workflow::Impl {
         return !stop_requested.load(std::memory_order_relaxed);
     }
 
-    enum class WaitResult { kDone, kStopped, kTimedOut };
+    enum class WaitResult { kDone, kStopped, kTimedOut, kDissolved };
 
-    // Sleep for the check interval while remaining responsive to stop requests
-    // and the overall dissolution timeout.
+    // Sleep for the check interval while remaining responsive to stop requests,
+    // manual "dissolved" results and the overall dissolution timeout.
     WaitResult WaitForCheckInterval(
         int milliseconds,
         std::chrono::steady_clock::time_point deadline) {
@@ -252,6 +252,9 @@ struct Workflow::Impl {
         while (remaining > 0) {
             if (stop_requested.load(std::memory_order_relaxed)) {
                 return WaitResult::kStopped;
+            }
+            if (dissolution_passed.load(std::memory_order_relaxed)) {
+                return WaitResult::kDissolved;
             }
             const auto now = std::chrono::steady_clock::now();
             if (deadline != std::chrono::steady_clock::time_point::max() &&
@@ -274,6 +277,9 @@ struct Workflow::Impl {
         }
         if (stop_requested.load(std::memory_order_relaxed)) {
             return WaitResult::kStopped;
+        }
+        if (dissolution_passed.load(std::memory_order_relaxed)) {
+            return WaitResult::kDissolved;
         }
         if (deadline != std::chrono::steady_clock::time_point::max() &&
             std::chrono::steady_clock::now() >= deadline) {
@@ -619,13 +625,30 @@ struct Workflow::Impl {
                 if (wait_result == WaitResult::kStopped) {
                     break;
                 }
+                if (wait_result == WaitResult::kDissolved) {
+                    dissolved = true;
+                    break;
+                }
                 if (wait_result == WaitResult::kTimedOut) {
+                    // Wait for any in-progress manual check before timing out.
+                    std::lock_guard<std::mutex> check_lock(check_mutex);
+                    if (stop_requested.load(std::memory_order_relaxed)) {
+                        break;
+                    }
+                    if (dissolution_passed.load(std::memory_order_relaxed)) {
+                        dissolved = true;
+                        break;
+                    }
                     timed_out = true;
                     break;
                 }
 
                 std::lock_guard<std::mutex> check_lock(check_mutex);
                 if (stop_requested.load(std::memory_order_relaxed)) {
+                    break;
+                }
+                if (dissolution_passed.load(std::memory_order_relaxed)) {
+                    dissolved = true;
                     break;
                 }
 
@@ -876,7 +899,9 @@ std::expected<bool, WorkflowError> Workflow::CheckDissolutionNow() {
     }
 
     std::cerr << "[ORCH] Manual dissolution check requested\n";
-    auto outcome = impl_->PerformPausedCheck(true);
+    // If the manual check reports dissolved, do not restart the stirrer and
+    // signal the workflow thread to continue directly to dispensing.
+    auto outcome = impl_->PerformPausedCheck(false);
     if (outcome.stopped) {
         return std::unexpected(WorkflowError::kNotRunning);
     }
@@ -888,6 +913,10 @@ std::expected<bool, WorkflowError> Workflow::CheckDissolutionNow() {
     if (!outcome.check_ok) {
         std::cerr << "[ORCH] Manual check failed: " << outcome.error << "\n";
         return std::unexpected(WorkflowError::kDissolutionFailed);
+    }
+
+    if (outcome.dissolved) {
+        impl_->dissolution_passed.store(true, std::memory_order_relaxed);
     }
 
     std::cerr << "[ORCH] Manual check result: "

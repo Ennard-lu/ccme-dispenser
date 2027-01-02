@@ -465,7 +465,9 @@ async function checkDissolutionNow() {
         const data = await resp.json();
         const dissolved = !!data.dissolved;
         checkResultEl.textContent = dissolved ? '已溶解' : '未溶解';
-        alert(dissolved ? '检测结果：已完全溶解' : '检测结果：尚未完全溶解');
+        alert(dissolved
+            ? '检测结果：已完全溶解，将直接进入分装'
+            : '检测结果：尚未完全溶解，已恢复搅拌');
     } catch (e) {
         console.error('Check failed:', e);
         checkResultEl.textContent = '失败';
